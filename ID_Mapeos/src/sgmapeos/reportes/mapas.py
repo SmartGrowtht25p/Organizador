@@ -122,6 +122,27 @@ def mapa_rgb(rgb, grilla, cuarteles, ruta, titulo, subtitulo, estilo):
     cerrar(fig, ax, ruta, estilo["mapa"]["dpi"], ext)
 
 
+def mapa_revision_cuarteles(rgb, grilla, cuarteles, filas, avisos, ruta, titulo, subtitulo, estilo):
+    """RGB con cada cuartel, su número y superficie, y los avisos de control abajo."""
+    ext = grilla.extent()
+    fig, ax = figura_mapa(grilla, titulo, subtitulo)
+    a = rgb.copy()
+    a[(a == 0).all(-1)] = 255
+    ax.imshow(a, extent=ext, interpolation="bilinear")
+    cuarteles.boundary.plot(ax=ax, color="yellow", lw=1.6)
+    sup = {f["cuartel"]: f for f in filas}
+    for _, r in cuarteles.iterrows():
+        p = r.geometry.representative_point()
+        f = sup[int(r["cuartel"])]
+        ax.text(p.x, p.y, f"{r['cuartel']}\n{f['superficie_ha']:.2f} ha".replace(".", ","),
+                ha="center", va="center", fontsize=11, fontweight="bold", color=TINTA,
+                bbox=dict(boxstyle="round,pad=0.35", fc="white", ec=TINTA, lw=0.8, alpha=0.9))
+    texto = "Sin avisos." if not avisos else "Revisar:\n" + "\n".join(f"• {x}" for x in avisos)
+    fig.text(0.01, 0.0, texto, ha="left", va="top", fontsize=10,
+             color="#b3261e" if avisos else TINTA_2)
+    cerrar(fig, ax, ruta, estilo["mapa"]["dpi"], ext)
+
+
 def mapa_ndvi(ndvi, grilla, cuarteles, ruta, titulo, subtitulo, estilo, fondo_rgb=None,
               etiqueta="NDVI"):
     ext = grilla.extent()

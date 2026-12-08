@@ -3,12 +3,19 @@
 
 Uso:
     python scripts/procesar_vid.py --ndvi NDVI.tif --rgb RGB.tif --salida proyectos/<cliente>/<finca>/vuelos/<fecha>_mavic3m
-        [--cuarteles cuarteles.gpkg] [--n-cuarteles 5] [--metros-lineales] [--resolucion 0.05]
+        [--cuarteles cuarteles.gpkg|.kmz] [--solo-cuarteles] [--aprobar-cuarteles]
+        [--n-cuarteles 5] [--metros-lineales] [--resolucion 0.05]
 
 `--salida` es la carpeta del vuelo: si tiene proyecto.yaml (y ../../finca.yaml) se usan sus `overrides`.
 Rásters, tablas y vectores van a 03_analisis/; los mapas para el cliente a 04_entregables/.
-Si no se pasa --cuarteles se usa <finca>/limites/cuarteles.gpkg si existe; si no, se separan
-automáticamente por callejones y se guarda 03_analisis/cuarteles_auto.gpkg para corregir en QGIS.
+
+Cuarteles (se revisan ANTES de analizar):
+1. Sin límites: se separan automáticamente por callejones → 03_analisis/cuarteles_auto.gpkg y .kmz,
+   revision_cuarteles.png/.csv, y el script FRENA.
+2. Se corrigen en QGIS (gpkg) o Google Earth (kmz) y se vuelve a correr con --cuarteles <archivo>.
+   Un KMZ/KML también frena para revisión (Google Earth puede estar corrido 1–3 m).
+3. Con --aprobar-cuarteles se guardan en <finca>/limites/cuarteles.gpkg y se analiza. Los próximos
+   vuelos de la finca los usan directo. Un gpkg pasado con --cuarteles se usa sin frenar.
 """
 from __future__ import annotations
 
@@ -28,7 +35,8 @@ from sgmapeos.io.raster import guardar, leer_ndvi, leer_rgb_en_grilla, leer_rgb_
 from sgmapeos.reportes import mapas  # noqa: E402
 from sgmapeos.segmentacion.hileras import umbral_vegetacion  # noqa: E402
 from sgmapeos.vid import procesar_vid  # noqa: E402
-from sgmapeos.zonal.cuarteles import cuarteles_automaticos, leer_cuarteles  # noqa: E402
+from sgmapeos.zonal.cuarteles import (cuarteles_automaticos, guardar_kmz, leer_cuarteles,  # noqa: E402
+                                      revisar_cuarteles)
 
 
 def log(msg):
@@ -63,7 +71,11 @@ def main(argv=None):
     ap.add_argument("--ndvi", required=True)
     ap.add_argument("--rgb", required=True)
     ap.add_argument("--salida", required=True, help="carpeta del vuelo")
-    ap.add_argument("--cuarteles", help="gpkg con los cuarteles (campo 'cuartel')")
+    ap.add_argument("--cuarteles", help="cuarteles: gpkg/shp/geojson (campo 'cuartel') o KMZ/KML de Google Earth")
+    ap.add_argument("--solo-cuarteles", action="store_true",
+                    help="solo arma el mapa y la tabla de revisión de cuarteles, sin analizar")
+    ap.add_argument("--aprobar-cuarteles", action="store_true",
+                    help="da por buenos los cuarteles (los guarda en <finca>/limites/cuarteles.gpkg) y sigue")
     ap.add_argument("--n-cuarteles", type=int, help="n.º de cuarteles para la separación automática")
     ap.add_argument("--metros-lineales", action="store_true", help="camino largo: metros lineales y fallas")
     ap.add_argument("--resolucion", type=float, help="m/píxel de procesamiento (pisa la config)")
@@ -92,20 +104,55 @@ def main(argv=None):
     log(f"Grilla {grilla.ancho}×{grilla.alto} px, {grilla.crs}")
     valido = np.isfinite(ndvi)
 
-    # cuarteles
-    ruta_cu = Path(a.cuarteles) if a.cuarteles else finca_dir / "limites" / "cuarteles.gpkg"
+    # ---------------------------------------------------------------- cuarteles
+    # Se usan sin frenar: limites/cuarteles.gpkg de la finca o un gpkg/shp pasado con --cuarteles.
+    # Se frenan para revisión: los automáticos y los KMZ/KML, salvo --aprobar-cuarteles.
+    ruta_lim = finca_dir / "limites" / "cuarteles.gpkg"
     diag_cu = {}
-    if ruta_cu.exists():
-        cuarteles = leer_cuarteles(ruta_cu, grilla.crs)
+    thr0 = umbral_vegetacion(ndvi[valido], cfg["segmentacion"].get("ndvi_min_canopia"))
+    if a.cuarteles:
+        ruta_cu = Path(a.cuarteles)
+        cuarteles = leer_cuarteles(ruta_cu, grilla.crs, log=log)
+        origen = ruta_cu.name
+        a_revisar = ruta_cu.suffix.lower() in (".kmz", ".kml")
         log(f"Cuarteles desde {ruta_cu} ({len(cuarteles)})")
+    elif ruta_lim.exists():
+        cuarteles, origen, a_revisar = leer_cuarteles(ruta_lim, grilla.crs, log=log), ruta_lim.name, False
+        log(f"Cuarteles aprobados de la finca: {ruta_lim} ({len(cuarteles)})")
     else:
         log("Sin cuarteles.gpkg: separación automática por callejones…")
-        thr0 = umbral_vegetacion(ndvi[valido], cfg["segmentacion"].get("ndvi_min_canopia"))
         cuarteles, diag_cu = cuarteles_automaticos(valido & (ndvi > thr0), valido, grilla,
                                                   cfg["cuarteles"]["n"], cfg["cuarteles"])
         cuarteles.to_file(analisis / "cuarteles_auto.gpkg", driver="GPKG")
-        log(f"Guardado {analisis / 'cuarteles_auto.gpkg'} — corregilo en QGIS y pasalo con --cuarteles "
-            f"(o copialo a {finca_dir / 'limites' / 'cuarteles.gpkg'}). Callejones: {diag_cu}")
+        guardar_kmz(cuarteles, analisis / "cuarteles_auto.kmz")
+        origen, a_revisar = "automático", True
+        log(f"Callejones: {diag_cu}")
+
+    filas_cu, avisos = revisar_cuarteles(cuarteles, ndvi, grilla, thr0,
+                                         a.n_cuarteles or cfg["cuarteles"].get("n"))
+    escribir_csv(analisis / "revision_cuarteles.csv", filas_cu)
+    for x in avisos:
+        log(f"AVISO cuarteles: {x}")
+    if a.aprobar_cuarteles:
+        ruta_lim.parent.mkdir(parents=True, exist_ok=True)
+        cuarteles.to_file(ruta_lim, driver="GPKG")
+        log(f"Cuarteles aprobados → {ruta_lim} (se usan en este y en los próximos vuelos de la finca).")
+        a_revisar = False
+    if a.solo_cuarteles or a_revisar:
+        fv = mapas.factor_vista(grilla)
+        gv = grilla.__class__(grilla.transform * grilla.transform.scale(fv), grilla.crs,
+                              grilla.alto // fv, grilla.ancho // fv)
+        rgb = leer_rgb_en_grilla(a.rgb, gv)
+        ruta_png = analisis / "revision_cuarteles.png"
+        mapas.mapa_revision_cuarteles(rgb, gv, cuarteles, filas_cu, avisos, ruta_png,
+                                      f"{finca.replace('_', ' ').title()} — revisión de cuarteles",
+                                      f"Origen: {origen}. Aprobar antes de correr el análisis.", estilo)
+        log(f"Revisión: {ruta_png} y {analisis / 'revision_cuarteles.csv'}")
+        if origen == "automático":
+            log(f"Para corregir: editar {analisis / 'cuarteles_auto.gpkg'} en QGIS (o el .kmz en Google Earth) "
+                "y volver a correr con --cuarteles <archivo>.")
+        log("Para aprobar y seguir: volver a correr con --aprobar-cuarteles (los guarda en limites/).")
+        return
 
     # camino corto
     res = procesar_vid(ndvi, grilla, cuarteles, cfg, log=log)
@@ -118,7 +165,7 @@ def main(argv=None):
     with open(analisis / "parametros_corrida.yaml", "w", encoding="utf-8") as f:
         yaml.safe_dump(dict(ndvi=str(a.ndvi), rgb=str(a.rgb), resolucion_m=resol,
                             umbral_ndvi=res.umbral, cortes_vigor=res.cortes_vigor,
-                            cuarteles=str(ruta_cu) if ruta_cu.exists() else "automatico",
+                            cuarteles=origen, avisos_cuarteles=avisos,
                             diag_cuarteles=diag_cu,
                             config={k: v for k, v in cfg.items() if k != "estilo"}),
                        f, allow_unicode=True, sort_keys=False)

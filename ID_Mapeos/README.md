@@ -89,3 +89,28 @@ excluye `*.tif`, `*.jpg`, `01_crudos/` y `02_ortomosaicos/`. En
 
 Crea las carpetas y copia `proyecto.yaml` / `finca.yaml` desde plantillas
 para completar.
+
+## Viñedo: cuarteles primero, análisis después
+
+Los límites se aprueban **antes** de correr el análisis, así no se procesa
+todo con un cuartel mal cortado.
+
+```bash
+# 1) Propuesta de cuarteles (automática por callejones si la finca no tiene límites)
+python scripts/procesar_vid.py --ndvi NDVI.tif --rgb RGB.tif --salida <vuelo> --n-cuarteles 5
+#    → 03_analisis/revision_cuarteles.png / .csv + cuarteles_auto.gpkg / .kmz, y FRENA.
+
+# 2) Corregir: QGIS sobre el ortomosaico (recomendado, precisión de cm) o Google Earth
+#    (el KMZ puede quedar corrido 1–3 m: dejar margen hacia adentro). Campo/nombre con el n.º.
+python scripts/procesar_vid.py ... --cuarteles mis_cuarteles.kmz      # vuelve a frenar para revisar
+
+# 3) Aprobar y analizar: guarda <finca>/limites/cuarteles.gpkg (lo usan los próximos vuelos)
+python scripts/procesar_vid.py ... --cuarteles mis_cuarteles.kmz --aprobar-cuarteles
+
+# 4) Visor de análisis (capas, histogramas, NDVI por hilera, recortes de control)
+python scripts/exportar_visor.py --ndvi NDVI.tif --rgb RGB.tif --salida <vuelo>
+```
+
+El control automático avisa superficies fuera del ortomosaico, cuarteles con
+poca vegetación (callejones o caminos incluidos) y superposiciones, pero **no**
+detecta árboles o cortinas metidos dentro de un cuartel: el mapa se mira a ojo.

@@ -1,7 +1,12 @@
 """Cuarteles: lectura de cuarteles.gpkg, separación automática por callejones y estadísticas."""
 from __future__ import annotations
 
+import tempfile
+import zipfile
+from pathlib import Path
+
 import numpy as np
+import pandas as pd
 import geopandas as gpd
 from rasterio import features
 from rasterio.transform import Affine
@@ -11,12 +16,88 @@ from skimage.morphology import disk
 
 
 # ------------------------------------------------------------------ lectura
-def leer_cuarteles(ruta, crs) -> gpd.GeoDataFrame:
-    """Lee un gpkg de cuarteles, lo pasa al CRS de trabajo y asegura el campo `cuartel`."""
-    g = gpd.read_file(ruta).to_crs(crs)
+def _leer_kml(ruta: Path) -> gpd.GeoDataFrame:
+    """KMZ/KML (Google Earth): junta los polígonos de todas las carpetas, sin la Z."""
+    import pyogrio
+    partes = []
+    for capa, _tipo in pyogrio.list_layers(ruta):
+        g = gpd.read_file(ruta, layer=capa)
+        g = g[g.geometry.notna() & g.geom_type.isin(["Polygon", "MultiPolygon"])]
+        if len(g):
+            partes.append(g)
+    if not partes:
+        raise ValueError(f"{ruta}: no tiene polígonos (¿se dibujaron como líneas o puntos?).")
+    g = gpd.GeoDataFrame(pd.concat(partes, ignore_index=True), crs=partes[0].crs)
+    g["geometry"] = g.geometry.force_2d()
+    return g
+
+
+def leer_cuarteles(ruta, crs, log=print) -> gpd.GeoDataFrame:
+    """Lee cuarteles de gpkg / shp / geojson / KMZ / KML y los pasa al CRS de trabajo.
+
+    Número de cuartel: campo `cuartel`; si no está, el número que aparezca en el nombre
+    (`Name` del KMZ, p. ej. "Cuartel 3"); si tampoco, de izquierda a derecha.
+    """
+    ruta = Path(ruta)
+    g = _leer_kml(ruta) if ruta.suffix.lower() in (".kmz", ".kml") else gpd.read_file(ruta)
+    g = g.to_crs(crs)
+    g["geometry"] = g.geometry.make_valid()
     if "cuartel" not in g.columns:
-        g["cuartel"] = np.arange(1, len(g) + 1)
-    return g[["cuartel", "geometry"]].reset_index(drop=True)
+        col = next((c for c in g.columns if c.lower() in ("name", "nombre")), None)
+        nums = g[col].astype(str).str.extract(r"(\d+)")[0] if col else None
+        if nums is not None and nums.notna().all() and nums.astype(int).is_unique:
+            g["cuartel"] = nums.astype(int)
+        else:
+            g = g.iloc[np.argsort([p.centroid.x for p in g.geometry])].reset_index(drop=True)
+            g["cuartel"] = np.arange(1, len(g) + 1)
+            log(f"{ruta.name}: sin número de cuartel en los nombres; se numeran de izquierda a derecha.")
+    g["cuartel"] = g["cuartel"].astype(int)
+    return g[["cuartel", "geometry"]].sort_values("cuartel").reset_index(drop=True)
+
+
+def guardar_kmz(g: gpd.GeoDataFrame, ruta):
+    """Exporta los cuarteles a KMZ (para revisarlos o editarlos en Google Earth)."""
+    ruta = Path(ruta)
+    k = g[["cuartel", "geometry"]].to_crs(4326).copy()
+    k["Name"] = [f"Cuartel {c}" for c in k["cuartel"]]
+    with tempfile.TemporaryDirectory() as td:
+        kml = Path(td) / "doc.kml"
+        k[["Name", "cuartel", "geometry"]].to_file(kml, driver="KML")
+        with zipfile.ZipFile(ruta, "w", zipfile.ZIP_DEFLATED) as z:
+            z.write(kml, "doc.kml")
+
+
+def revisar_cuarteles(g: gpd.GeoDataFrame, ndvi: np.ndarray, grilla, umbral: float,
+                      n_esperado: int | None = None) -> tuple[list, list]:
+    """Tabla de control de los cuarteles y avisos (para aprobar antes del análisis)."""
+    lab = rasterizar(g, grilla)
+    valido = np.isfinite(ndvi)
+    filas, avisos = [], []
+    for _, r in g.iterrows():
+        c = int(r["cuartel"])
+        m = lab == c
+        n = int(m.sum())
+        nv = int((m & valido).sum())
+        veg = int((m & valido & (ndvi > umbral)).sum())
+        filas.append(dict(cuartel=c, superficie_ha=r.geometry.area / 1e4,
+                          con_dato_pct=100 * nv / max(n, 1), vegetado_pct=100 * veg / max(nv, 1)))
+    if n_esperado and len(g) != n_esperado:
+        avisos.append(f"Hay {len(g)} cuarteles y se esperaban {n_esperado}.")
+    for f in filas:
+        if f["con_dato_pct"] < 95:
+            avisos.append(f"Cuartel {f['cuartel']}: {100 - f['con_dato_pct']:.0f} % queda fuera del ortomosaico.")
+    med = np.median([f["vegetado_pct"] for f in filas])
+    for f in filas:
+        if f["vegetado_pct"] < 0.7 * med:
+            avisos.append(f"Cuartel {f['cuartel']}: poca vegetación ({f['vegetado_pct']:.0f} % vs {med:.0f} % "
+                          "típico): ¿incluye callejón, camino o zona sin plantar?")
+    geoms = list(g.geometry)
+    for i in range(len(geoms)):
+        for j in range(i + 1, len(geoms)):
+            sup = geoms[i].intersection(geoms[j]).area
+            if sup > 1:
+                avisos.append(f"Cuarteles {g['cuartel'][i]} y {g['cuartel'][j]} se superponen {sup:.0f} m².")
+    return filas, avisos
 
 
 def rasterizar(g: gpd.GeoDataFrame, grilla) -> np.ndarray:
