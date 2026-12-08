@@ -8,7 +8,10 @@
 *.JPG
 *.jpeg
 *.png
+*.webp
 !plantillas/**/*.png
+# visor generado por scripts/exportar_visor.py (se regenera; la plantilla vive en plantillas/visor/)
+**/03_analisis/visor/
 *.las
 *.laz
 *.obj

@@ -1,0 +1,4 @@
+cliente: ""            # nombre comercial
+razon_social: ""
+contacto: {nombre: "", telefono: "", email: ""}
+notas: ""

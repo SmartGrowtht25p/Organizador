@@ -1,0 +1,6 @@
+cuartel,superficie_ha,superficie_con_dato_ha,n_hileras,distancia_hileras_m,orientacion_azimut_deg,ancho_franja_m,umbral_ndvi,cobertura_canopia_pct,maleza_interfilar_pct,ndvi_canopia_media,ndvi_canopia_mediana,ndvi_canopia_p10,ndvi_canopia_p90,ndvi_canopia_desvio,ndvi_sin_filtrar_media,ndvi_sin_filtrar_mediana,ndvi_sin_filtrar_p10,ndvi_sin_filtrar_p90,ndvi_sin_filtrar_desvio,ndvi_interfilar_media,ndvi_interfilar_mediana,ndvi_interfilar_p10,ndvi_interfilar_p90,ndvi_interfilar_desvio,ndvi_ruido_quitado
+1,1.0917,1.0915,47,2.1913,167.9,0.65,0.3292,20.9557,36.3036,0.513,0.5141,0.3746,0.6445,0.1004,0.3307,0.3111,0.1017,0.6002,0.1867,0.2893,0.2473,0.095,0.5584,0.1783,0.1823
+2,1.5675,1.5676,61,2.1956,167.7,0.75,0.3292,25.3321,24.8751,0.4965,0.4973,0.3654,0.6236,0.0952,0.3057,0.2842,0.1063,0.5512,0.1645,0.2421,0.2117,0.0956,0.4371,0.1346,0.1908
+3,1.2437,1.2437,58,2.18,166.7,0.65,0.3292,23.843,32.0347,0.4981,0.499,0.3681,0.6233,0.0941,0.3171,0.3109,0.1011,0.5534,0.166,0.2618,0.243,0.0903,0.4632,0.1454,0.181
+4,0.8514,0.8514,49,2.4019,166.4,0.7,0.3292,23.1271,26.5595,0.5014,0.5019,0.3687,0.6298,0.0962,0.301,0.28,0.0983,0.5499,0.1688,0.2424,0.2085,0.0895,0.449,0.1402,0.2004
+5,0.243,0.243,29,2.1717,166.7,0.7,0.3292,23.2828,24.1491,0.517,0.5255,0.3756,0.6404,0.0973,0.3027,0.2615,0.0983,0.5783,0.1796,0.2418,0.1983,0.0905,0.4653,0.1508,0.2144

@@ -124,6 +124,20 @@ def leer_rgb_en_grilla(ruta, grilla: Grilla) -> np.ndarray:
     return np.clip(out, 0, 255).astype("uint8").transpose(1, 2, 0)
 
 
+def leer_rgb_ventana(ruta, bounds, crs, resolucion: float) -> tuple[np.ndarray, tuple]:
+    """RGB de una ventana (xmin, ymin, xmax, ymax en `crs`) a `resolucion` m.
+
+    Para recortes de control en alta resolución sin cargar todo el ortomosaico.
+    Devuelve (rgb uint8 (alto, ancho, 3), extent para imshow).
+    """
+    xmin, ymin, xmax, ymax = bounds
+    w = int(round((xmax - xmin) / resolucion))
+    h = int(round((ymax - ymin) / resolucion))
+    t = Affine(resolucion, 0, xmin, 0, -resolucion, ymax)
+    g = Grilla(t, crs, h, w)
+    return leer_rgb_en_grilla(ruta, g), (xmin, xmax, ymin, ymax)
+
+
 def guardar(ruta, arr: np.ndarray, grilla: Grilla, nodata=None):
     arr = np.asarray(arr)
     if arr.ndim == 2:
