@@ -1,0 +1,16 @@
+# Papa — clases de vigor + perfil radial de pivot
+cultivo: papa
+indice_base: ndvi
+segmentacion:
+  enmascarar_suelo: true
+  ndvi_min_planta: 0.25
+clases_vigor:
+  metodo: cuantiles             # cuantiles | fijo
+  nombres: [chica, mediana, grande]
+  cortes_fijos: [0.45, 0.70]    # usado si metodo = fijo
+productos:
+  mapa_clases: true
+  superficie_por_clase: true
+  perfil_radial_pivot: true     # NDVI vs. distancia al centro
+  ancho_anillo_m: 5
+  perfil_angular_pivot: false   # NDVI vs. ángulo (detecta sectores / boquillas)

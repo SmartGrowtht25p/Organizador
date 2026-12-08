@@ -1,0 +1,9 @@
+sensor: mavic3m
+bandas: {verde: 560, rojo: 650, red_edge: 730, nir: 860}   # nm
+rgb: true
+gsd_cm_a_100m: 5.3          # multiespectral; RGB ~2.7 cm
+calibracion: sensor_luz_solar  # + panel si se tiene
+indices:
+  ndvi: "(nir - rojo) / (nir + rojo)"
+  ndre: "(nir - red_edge) / (nir + red_edge)"
+  gndvi: "(nir - verde) / (nir + verde)"

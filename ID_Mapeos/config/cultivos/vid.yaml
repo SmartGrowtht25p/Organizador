@@ -1,0 +1,19 @@
+# Viñedo — NDVI sin interfilar
+cultivo: vid
+indice_base: ndvi
+segmentacion:
+  metodo: umbral_ndvi_otsu      # canopia vs. interfilar (suelo + malezas)
+  ndvi_min_canopia: null        # null = Otsu automático; fijar si hay mucha maleza
+  usar_altura_dsm: false        # true si hay DSM: separa vid (alta) de maleza (baja)
+  altura_min_m: 0.6
+  orientacion_hileras: auto     # auto (FFT/Hough) o grados
+  distancia_entre_hileras_m: 2.5
+productos:
+  ndvi_canopia: true            # siempre
+  fallas: false                 # huecos en la hilera
+  falla_largo_min_m: 1.0
+  metros_lineales_canopia: false
+  conteo_postes: false          # requiere RGB alta resolución
+clases_vigor:
+  metodo: cuantiles             # cuantiles | fijo
+  n_clases: 3                   # bajo / medio / alto

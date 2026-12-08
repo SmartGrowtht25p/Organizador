@@ -1,0 +1,12 @@
+# Escala fija para que los mapas sean comparables entre fechas y clientes
+ndvi:
+  rango: [0.0, 0.9]
+  paleta: RdYlGn
+clases_vigor:
+  colores: {bajo: "#d7301f", medio: "#fdae61", alto: "#1a9850"}
+empresa:
+  nombre: Smart Growth
+  logo: plantillas/reporte/logo.png
+mapa:
+  dpi: 200
+  incluir: [norte, escala, leyenda, fecha_vuelo, cuartel]

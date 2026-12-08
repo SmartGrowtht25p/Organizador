@@ -1,0 +1,6 @@
+sensor: mavic3t
+termico: {resolucion: [640, 512], unidad: celsius}
+rgb: true
+notas: >
+  Volar al mediodía solar para estrés hídrico. Registrar T aire y HR
+  en proyecto.yaml para normalizar (CWSI) si se pide.

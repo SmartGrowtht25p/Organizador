@@ -1,0 +1,11 @@
+finca: ""
+cultivo: vid           # vid | nogal | papa | otro
+ubicacion: {departamento: "", lat: null, lon: null}
+superficie_ha: null
+marco_plantacion_m: null   # [entre_hileras, entre_plantas]
+pivot:                     # solo papa / pivot
+  centro: null             # [lon, lat]
+  radio_m: null
+  torres_m: []             # distancias de cada torre al centro
+# Cualquier parámetro de config/cultivos/<cultivo>.yaml se puede pisar acá
+overrides: {}

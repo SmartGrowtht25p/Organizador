@@ -1,0 +1,15 @@
+# Nogal — conteo de árboles + NDVI por árbol
+cultivo: nogal
+indice_base: ndvi
+deteccion_arboles:
+  metodo: maximos_locales_chm   # CHM = DSM - DTM; fallback: maximos en NDVI suavizado
+  marco_plantacion_m: [7, 7]    # entre hileras, entre plantas (pisar en finca.yaml)
+  altura_min_m: 1.5
+  radio_busqueda_m: 2.5
+productos:
+  conteo_arboles: true          # siempre
+  ndvi_promedio_por_arbol: true
+  volumen_copa: false           # requiere DSM/DTM de fotogrametría
+  faltas: true                  # posiciones del marco sin árbol
+  replantes: true               # árboles chicos (altura/diámetro bajo vs. vecinos)
+  replante_umbral_rel: 0.5      # < 50% del tamaño mediano del cuartel
