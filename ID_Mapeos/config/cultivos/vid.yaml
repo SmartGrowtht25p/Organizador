@@ -1,0 +1,62 @@
+# Viñedo — NDVI sin interfilar
+# Todo parámetro se puede pisar en finca.yaml / proyecto.yaml (clave `overrides`).
+cultivo: vid
+indice_base: ndvi
+segmentacion:
+  metodo: umbral_ndvi_otsu      # canopia vs. interfilar (suelo + malezas)
+  ndvi_min_canopia: null        # null = Otsu automático (sobre los cuarteles); fijar si hay mucha maleza
+  usar_altura_dsm: false        # true si hay DSM: separa vid (alta) de maleza (baja) — pendiente
+  altura_min_m: 0.6
+  resolucion_m: 0.05            # remuestreo del NDVI para procesar (null = nativa)
+
+hileras:
+  orientacion: auto             # auto o azimut en grados (0 = norte, horario)
+  paso_angulo_grueso: 1.0       # búsqueda de orientación (°)
+  paso_angulo_fino: 0.1
+  max_muestras_orientacion: 400000
+  pasa_altos_m: 5.0             # quita la forma del cuartel del perfil antes de medir varianza
+  distancia_m: auto             # auto (autocorrelación) o metros fijos
+  rango_distancia_m: [1.2, 4.0] # dónde buscar la distancia entre hileras
+  suavizado_perfil_m: 0.08      # suavizado del perfil perpendicular
+  sep_min_frac: 0.6             # picos separados al menos 0.6 × distancia
+  prominencia_min_frac: 0.10    # prominencia mínima del pico (fracción del rango del perfil)
+  peso_min_frac: 0.2            # franjas con poca superficie del cuartel no cuentan
+  segmento_m: 20.0              # ajuste del centro de hilera por tramos a lo largo de la hilera
+  tolerancia_centro_frac: 0.3   # el centro se busca a ± 0.3 × distancia del centro global
+  suavizado_segmentos: 3        # mediana móvil de los corrimientos (n.º de tramos)
+  ancho_franja_m: auto          # auto (ancho a media altura del pico) o metros fijos
+  ancho_franja_rango_m: [0.4, 1.4]
+  largo_min_hilera_m: 5.0       # tramos de hilera más cortos no se cuentan
+
+cuarteles:                      # separación automática (si no hay cuarteles.gpkg)
+  n: 5
+  resolucion_m: 0.5             # grilla gruesa para buscar callejones
+  ventana_densidad_m: 1.5       # suavizado de la densidad de vegetación
+  densidad_min: 0.12            # fracción vegetada mínima para "zona cultivada"
+  apertura_m: 1.5               # corta puentes finos de maleza sobre los callejones
+  cierre_m: 3.0                 # rellena huecos dentro del cuartel
+  angulo_callejon_rango: [-30, 30]   # azimut de los callejones a probar (°)
+  angulo_callejon_paso: 0.5
+  suavizado_perfil_m: 1.0
+  umbral_hueco: 0.25            # fracción cultivada por debajo = callejón
+  umbral_cultivo: 0.5           # fracción cultivada por encima = cuartel
+  peso_min_frac: 0.15
+  ancho_callejon_min_m: 2.0
+  simplificar_m: 0.5
+
+clases_vigor:
+  metodo: cuantiles             # cuantiles (de toda la finca) | fijo
+  n_clases: 3                   # bajo / medio / alto
+  cortes_fijos: null            # p. ej. [0.45, 0.60] si metodo = fijo
+  suavizado_m: 1.0              # suavizado solo dentro de la canopia (sigma = suavizado/2)
+
+productos:
+  ndvi_canopia: true            # siempre
+  fallas: false                 # huecos en la hilera (camino largo: --metros-lineales)
+  falla_largo_min_m: 1.0
+  metros_lineales_canopia: false
+  conteo_postes: false          # requiere RGB alta resolución
+
+control:
+  zoom_m: 20.0                  # lado del recorte de control
+  resolucion_rgb_m: 0.02        # RGB nativo remuestreado para el zoom

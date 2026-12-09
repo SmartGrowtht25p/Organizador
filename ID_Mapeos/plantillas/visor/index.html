@@ -1,0 +1,359 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Visor NDVI viñedo</title>
+<meta name="claude:search" content="Visor de análisis de un mapeo con dron de un viñedo: mapa por capas (RGB, NDVI, canopia, máscara, vigor) con zoom y lectura del valor de cada píxel, histogramas por cuartel o por área marcada, NDVI por hilera y recortes de control a alta resolución. Funciona como una mesa de SIG liviana para revisar los datos detrás de cada imagen.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter+Tight:wght@600;700&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+/* VOICE work: mesa de análisis para el agrónomo, densa y ordenada
+   IDEA la mesa de SIG / fotointérprete: el mapa por capas manda, los datos al costado
+   PICTURE el ortomosaico navegable con lectura de píxel; histogramas que siguen a la selección
+   COLOUR blanco, tinta verde-negra, verde viña #1f6b4a; suelo #c4aa82, maleza #d633b4, canopia #16a078
+   TYPE Inter Tight 700 + Inter
+   LAYOUT título y cifras arriba; mapa 2/3 + panel 1/3; debajo hileras, tabla y recortes; en teléfono todo apilado */
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#0e1411);--ink:light-dark(#14201a,#e6ede8);--mut:light-dark(#5b6b62,#9aaba1);--rule:light-dark(#dfe6e2,#26322c);--pan:light-dark(#f3f6f4,#151e19);--acc:light-dark(#1f6b4a,#4fc08d);--suelo:#c4aa82;--maleza:#d633b4;--canopia:#16a078;--alerta:#e4572e}
+:root[data-theme=light]{color-scheme:light}
+:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0}
+body{background:var(--bg);color:var(--ink);font:16px/1.5 Inter,system-ui,sans-serif;overflow-x:clip}
+.band{padding:clamp(20px,3vw,36px) max(4vw,16px)}
+.wrap{max-width:1240px;margin:0 auto}
+h1{font:700 clamp(28px,3.6vw,42px)/1.08 "Inter Tight",Inter,sans-serif;letter-spacing:-.02em;margin:0 0 6px;text-wrap:balance}
+h2{font:700 22px/1.2 "Inter Tight",Inter,sans-serif;margin:0 0 4px}
+.sub{color:var(--mut);margin:0;font-size:15px}
+.cifras{display:grid;grid-template-columns:repeat(auto-fit,minmax(8.5em,1fr));gap:0;margin-top:18px;border-top:1px solid var(--rule)}
+.cifras div{padding:10px 12px 4px 0}
+.cifras b{display:block;font:700 26px/1.1 "Inter Tight",Inter,sans-serif;white-space:nowrap}
+.cifras span{font-size:13px;color:var(--mut)}
+.mesa{display:grid;grid-template-columns:minmax(0,2fr) minmax(0,1fr);gap:20px;align-items:start}
+@media(max-width:900px){.mesa{grid-template-columns:minmax(0,1fr)}}
+.barra{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin-bottom:8px}
+button,.chip{font:500 14px Inter,sans-serif;min-height:40px;padding:0 14px;border-radius:8px;border:1px solid var(--rule);background:var(--bg);color:var(--ink);cursor:pointer}
+button:hover{border-color:var(--acc)}
+button:focus-visible{outline:2px solid var(--acc);outline-offset:2px}
+button[aria-pressed=true]{background:var(--acc);border-color:var(--acc);color:#fff}
+.sep{flex:1}
+.mapa{position:relative;height:clamp(300px,52vh,520px);border-radius:10px;overflow:hidden;background:var(--pan);touch-action:none;border:1px solid var(--rule)}
+.mapa canvas{position:absolute;inset:0;width:100%;height:100%;cursor:grab}
+.mapa.marcar canvas{cursor:crosshair}
+.lectura{position:absolute;left:10px;bottom:10px;background:color-mix(in srgb,var(--bg) 92%,transparent);border:1px solid var(--rule);border-radius:8px;padding:6px 10px;font-size:13px;line-height:1.45;pointer-events:none;font-variant-numeric:tabular-nums;max-width:calc(100% - 20px)}
+.ley{display:flex;flex-wrap:wrap;gap:14px;font-size:13px;color:var(--mut);margin-top:8px;align-items:center}
+.ley i{display:inline-block;width:12px;height:12px;border-radius:3px;margin-right:5px;vertical-align:-1px}
+.rampa{width:140px;height:10px;border-radius:3px;display:inline-block;vertical-align:middle;margin:0 6px}
+.panel{background:var(--pan);border-radius:10px;padding:16px}
+.fig{position:relative;height:200px}
+.fig svg{position:absolute;inset:0;width:100%;height:100%;overflow:visible}
+svg text{font:13px Inter,sans-serif;fill:var(--mut);paint-order:stroke;stroke:var(--pan);stroke-width:3px}
+table{border-collapse:collapse;width:100%;font-size:14px}
+th,td{padding:5px 6px;border-bottom:1px solid var(--rule);text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums}
+th:first-child,td:first-child{text-align:left}
+th{font-weight:600;color:var(--mut);font-size:13px}
+.scroll{overflow-x:auto}
+tr.sel td{background:color-mix(in srgb,var(--acc) 14%,transparent)}
+tbody tr{cursor:pointer}
+.nota{font-size:13px;color:var(--mut);margin:8px 0 0}
+.recortes{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,330px),1fr));gap:18px}
+.rec{border:1px solid var(--rule);border-radius:10px;padding:12px}
+.rec .img{position:relative;aspect-ratio:1;border-radius:6px;overflow:hidden;background:var(--pan)}
+.rec img{position:absolute;inset:0;width:100%;height:100%;image-rendering:auto}
+.rec img.ov{opacity:.55;image-rendering:pixelated;transition:opacity .2s}
+.rec h3{margin:0 0 8px;font:600 16px Inter,sans-serif}
+.rec .fig{height:130px}
+#hil{height:170px}
+.tip{position:fixed;pointer-events:none;background:var(--ink);color:var(--bg);font-size:13px;padding:4px 8px;border-radius:6px;display:none;z-index:5}
+#cargando{color:var(--mut)}
+@media(max-width:600px){table{font-size:13px}th,td{padding:5px 3px}.cifras b{font-size:22px}}
+@media(prefers-reduced-motion:reduce){.rec img.ov{transition:none}}
+</style>
+</head>
+<body>
+<div class="band"><div class="wrap">
+  <h1 id="titulo">Visor de análisis</h1>
+  <p class="sub" id="sub"><span id="cargando">Cargando capas y datos…</span></p>
+  <div class="cifras" id="cifras"></div>
+</div></div>
+
+<div class="band" style="padding-top:0"><div class="wrap mesa">
+  <section>
+    <div class="barra" id="capas" role="group" aria-label="Capa"></div>
+    <div class="barra">
+      <button id="bMarcar" aria-pressed="false">Marcar área</button>
+      <button id="bHil" aria-pressed="false">Hileras</button>
+      <button id="bLim" aria-pressed="true">Cuarteles</button>
+      <span class="sep"></span>
+      <button id="bAjustar">Ver toda la finca</button>
+    </div>
+    <div class="mapa" id="mapa"><canvas id="cv"></canvas><div class="lectura" id="lectura">Pasá el mouse sobre el mapa para leer el píxel. Rueda o pellizco = zoom, arrastrar = mover, clic = elegir cuartel.</div></div>
+    <div class="ley" id="ley"></div>
+  </section>
+  <aside class="panel">
+    <h2 id="selT">Toda la finca</h2>
+    <p class="sub" id="selS"></p>
+    <div class="fig" id="hist" style="margin-top:10px"></div>
+    <div class="ley"><span><i style="background:var(--suelo)"></i>Suelo</span><span><i style="background:var(--maleza)"></i>Maleza interfilar</span><span><i style="background:var(--canopia)"></i>Canopia</span></div>
+    <div class="scroll" style="margin-top:10px"><table id="selTab"></table></div>
+  </aside>
+</div></div>
+
+<div class="band" style="padding-top:0"><div class="wrap">
+  <h2 id="hilT">NDVI de canopia por hilera</h2>
+  <p class="sub" id="hilS">Cada barra es una hilera, de izquierda a derecha. En rojo, las del 10 % más bajo del cuartel. Pasá el mouse para ver los datos y resaltarla en el mapa.</p>
+  <div class="fig" id="hil" style="margin-top:8px"></div>
+</div></div>
+
+<div class="band" style="padding-top:0"><div class="wrap">
+  <h2>Tabla por cuartel</h2>
+  <p class="sub">Los mismos números de tabla_cuarteles.csv. Clic en una fila para seleccionar el cuartel.</p>
+  <div class="scroll" style="margin-top:10px"><table id="tab"></table></div>
+</div></div>
+
+<div class="band" style="padding-top:0"><div class="wrap">
+  <h2>Recortes de control (20 × 20 m)</h2>
+  <p class="sub">RGB a 2 cm con la máscara de proceso encima. Pasá el mouse o tocá la foto para ocultar la máscara y ver la hilera real.</p>
+  <div class="recortes" id="recs" style="margin-top:12px"></div>
+  <p class="nota" id="pie"></p>
+</div></div>
+<div class="tip" id="tip"></div>
+
+<script>
+{
+const $ = id => document.getElementById(id);
+const esc = s => String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const f2 = v => v == null || isNaN(v) ? '—' : (+v).toFixed(2).replace('.', ',');
+const f1 = v => v == null || isNaN(v) ? '—' : (+v).toFixed(1).replace('.', ',');
+const css = n => getComputedStyle(document.documentElement).getPropertyValue(n).trim();
+const CAPAS = [['rgb','RGB','rgb.jpg'],['ndvi','NDVI original','ndvi.webp'],['canopia','NDVI canopia','canopia.webp'],['mascara','Máscara','mascara.png'],['vigor','Vigor','vigor.png']];
+let D, img = {}, d1, d2, capa = 'canopia', sel = 0, rect = null, hilHi = null;
+let vista = {s: 1, x: 0, y: 0}, verHil = false, verLim = true, marcar = false;
+const cv = $('cv'), ctx = cv.getContext('2d');
+const dec = q => q ? (q - 1) / 254 * 1.1 - 0.2 : null;
+
+function cargarImg(src){ return new Promise((ok, mal) => { const i = new Image(); i.onload = () => ok(i); i.onerror = () => mal(new Error(src)); i.src = src; }); }
+async function pixeles(src){
+  const b = await (await fetch(src)).blob();
+  const bm = await createImageBitmap(b, {colorSpaceConversion: 'none', premultiplyAlpha: 'none'});
+  const c = new OffscreenCanvas(bm.width, bm.height), x = c.getContext('2d');
+  x.drawImage(bm, 0, 0); return x.getImageData(0, 0, bm.width, bm.height).data;
+}
+
+async function iniciar(){
+  try {
+    D = await (await fetch('datos.json')).json();
+    const r = await Promise.all(CAPAS.map(c => cargarImg(c[2])));
+    CAPAS.forEach((c, i) => img[c[0]] = r[i]);
+    [d1, d2] = await Promise.all([pixeles('datos1.png'), pixeles('datos2.png')]);
+  } catch (e) { $('cargando').textContent = 'No se pudieron cargar los datos del visor (' + e.message + ').'; return; }
+  encabezado(); botones(); tabla(); recortes(); ajustar(); seleccionar(0);
+  new ResizeObserver(() => { dibujar(); panel(); hileras(); }).observe($('mapa'));
+}
+
+function finca(){ return D.cuarteles[0]; }
+function encabezado(){
+  const T = D.cuarteles.filter(c => c.cuartel).map(c => c.tabla);
+  const sum = k => T.reduce((a, t) => a + t[k], 0);
+  const sup = sum('superficie_ha');
+  const pm = k => T.reduce((a, t) => a + t[k] * t.superficie_ha, 0) / sup;
+  const can = pm('ndvi_canopia_media'), sf = pm('ndvi_sin_filtrar_media');
+  $('titulo').textContent = `Canopia en NDVI ${f2(can)}: sin sacar el interfilar el promedio cae a ${f2(sf)}`;
+  $('sub').textContent = `${D.finca} · vuelo ${D.fecha_vuelo} · ${T.length} cuarteles, límites ${D.cuarteles_origen} · proceso a ${Math.round(D.px_proceso_m*100)} cm/px, vista a ${Math.round(D.px_vista_m*100)} cm/px`;
+  const cif = [[f1(sup) + ' ha', 'superficie en cuarteles'], [sum('n_hileras'), 'hileras detectadas'], [f2(D.umbral_ndvi), 'umbral NDVI vegetación (Otsu)'],
+    [f1(pm('cobertura_canopia_pct')) + ' %', 'cobertura de canopia'], [f1(pm('maleza_interfilar_pct')) + ' %', 'maleza en el interfilar'], ['+' + f2(can - sf), 'NDVI de ruido quitado']];
+  $('cifras').innerHTML = cif.map(c => `<div><b>${esc(c[0])}</b><span>${esc(c[1])}</span></div>`).join('');
+}
+
+function botones(){
+  $('capas').innerHTML = CAPAS.map(c => `<button data-c="${c[0]}" aria-pressed="${c[0] === capa}">${c[1]}</button>`).join('');
+  $('capas').onclick = e => { const b = e.target.closest('button'); if (!b) return; capa = b.dataset.c; for (const x of $('capas').children) x.setAttribute('aria-pressed', x === b); leyenda(); dibujar(); };
+  const tog = (id, f) => $(id).onclick = () => { const v = f(); $(id).setAttribute('aria-pressed', v); dibujar(); };
+  tog('bHil', () => verHil = !verHil); tog('bLim', () => verLim = !verLim);
+  tog('bMarcar', () => { marcar = !marcar; $('mapa').classList.toggle('marcar', marcar); return marcar; });
+  $('bAjustar').onclick = () => { ajustar(); dibujar(); };
+  leyenda(); eventosMapa();
+}
+function rampa(){ return 'linear-gradient(90deg,' + D.paleta.map(c => `rgb(${c})`).join(',') + ')'; }
+function leyenda(){
+  const L = {
+    rgb: '<span>Ortomosaico RGB remuestreado a la grilla del NDVI.</span>',
+    ndvi: `<span>NDVI ${f1(D.rango_ndvi[0])}<span class="rampa" style="background:${rampa()}"></span>${f1(D.rango_ndvi[1])} · escala fija · incluye suelo y malezas</span>`,
+    canopia: `<span>NDVI canopia ${f1(D.rango_ndvi[0])}<span class="rampa" style="background:${rampa()}"></span>${f1(D.rango_ndvi[1])} · solo píxeles de hilera vegetados</span>`,
+    mascara: '<span><i style="background:var(--suelo)"></i>Suelo</span><span><i style="background:var(--maleza)"></i>Maleza interfilar</span><span><i style="background:var(--canopia)"></i>Canopia</span><span>(clase dominante en 25 cm)</span>',
+    vigor: (() => { const c = D.cortes_vigor; return `<span><i style="background:#d7301f"></i>Bajo &lt; ${f2(c[0])}</span><span><i style="background:#fdae61"></i>Medio ${f2(c[0])}–${f2(c[1])}</span><span><i style="background:#1a9850"></i>Alto ≥ ${f2(c[1])}</span><span>(${D.metodo_vigor === 'cuantiles' ? 'terciles de la finca' : 'cortes fijos'})</span>`; })()
+  };
+  $('ley').innerHTML = L[capa];
+}
+
+/* ---------- mapa ---------- */
+function tam(){ const r = cv.getBoundingClientRect(), k = devicePixelRatio || 1; cv.width = r.width * k; cv.height = r.height * k; return {w: r.width, h: r.height, k}; }
+function ajustar(){ const r = cv.getBoundingClientRect(); const s = Math.min(r.width / D.ancho, r.height / D.alto) * .98; vista = {s, x: (r.width - D.ancho * s) / 2, y: (r.height - D.alto * s) / 2}; }
+const aImg = (px, py) => [(px - vista.x) / vista.s, (py - vista.y) / vista.s];
+function trazo(pts){ ctx.beginPath(); pts.forEach((p, i) => ctx[i ? 'lineTo' : 'moveTo'](p[0], p[1])); }
+function dibujar(){
+  if (!D) return;
+  const {w, h, k} = tam();
+  ctx.setTransform(k, 0, 0, k, 0, 0); ctx.clearRect(0, 0, w, h);
+  ctx.save(); ctx.translate(vista.x, vista.y); ctx.scale(vista.s, vista.s);
+  ctx.imageSmoothingEnabled = capa === 'rgb' || vista.s < 1.5;
+  if (capa !== 'rgb') { ctx.globalAlpha = .35; ctx.drawImage(img.rgb, 0, 0); ctx.globalAlpha = 1; }
+  ctx.drawImage(img[capa], 0, 0);
+  const lw = 1 / vista.s;
+  if (verHil || hilHi) for (const hl of D.hileras) {
+    const on = hilHi === hl.id; if (!verHil && !on) continue;
+    ctx.strokeStyle = on ? '#ffe600' : 'rgba(255,255,255,.7)'; ctx.lineWidth = (on ? 3 : 1) * lw;
+    for (const l of hl.linea) { trazo(l); ctx.stroke(); }
+  }
+  if (verLim) for (const c of D.cuarteles) if (c.cuartel) {
+    ctx.lineWidth = (c.cuartel === sel ? 3 : 1.5) * lw; ctx.strokeStyle = c.cuartel === sel ? '#ffe600' : '#111';
+    for (const p of c.poligono) { trazo(p); ctx.closePath(); ctx.stroke(); }
+  }
+  if (rect) { ctx.lineWidth = 2 * lw; ctx.strokeStyle = '#ffe600'; ctx.setLineDash([6 * lw, 4 * lw]); ctx.strokeRect(rect[0], rect[1], rect[2] - rect[0], rect[3] - rect[1]); ctx.setLineDash([]); }
+  ctx.restore();
+  if (verLim) for (const c of D.cuarteles) if (c.cuartel) {
+    const p = c.poligono[0], cx = p.reduce((a, q) => a + q[0], 0) / p.length, cy = p.reduce((a, q) => a + q[1], 0) / p.length;
+    const X = cx * vista.s + vista.x, Y = cy * vista.s + vista.y;
+    ctx.fillStyle = '#fff'; ctx.strokeStyle = '#111'; ctx.lineWidth = 1; ctx.beginPath(); ctx.arc(X, Y, 13, 0, 7); ctx.fill(); ctx.stroke();
+    ctx.fillStyle = '#111'; ctx.font = '700 14px Inter,sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText(c.cuartel, X, Y + 1);
+  }
+}
+function leer(ix, iy){
+  if (ix < 0 || iy < 0 || ix >= D.ancho || iy >= D.alto) return null;
+  const i = (Math.floor(iy) * D.ancho + Math.floor(ix)) * 4;
+  return {ndvi: dec(d1[i]), can: dec(d1[i + 1]), pc: d1[i + 2] / 2.5, pm: d2[i] / 2.5, cu: d2[i + 1], vig: d2[i + 2]};
+}
+function eventosMapa(){
+  const P = new Map(); let arr = null, ini = null, movio = false;
+  cv.addEventListener('wheel', e => { e.preventDefault(); zoom(e.offsetX, e.offsetY, e.deltaY < 0 ? 1.25 : 0.8); }, {passive: false});
+  cv.addEventListener('pointerdown', e => { cv.setPointerCapture(e.pointerId); P.set(e.pointerId, [e.offsetX, e.offsetY]); movio = false;
+    if (marcar && P.size === 1) { const [x, y] = aImg(e.offsetX, e.offsetY); ini = [x, y]; rect = [x, y, x, y]; } else arr = [e.offsetX, e.offsetY]; });
+  cv.addEventListener('pointermove', e => {
+    const prev = P.get(e.pointerId);
+    if (prev) {
+      if (Math.hypot(e.offsetX - prev[0], e.offsetY - prev[1]) > 2) movio = true;
+      if (P.size === 2) { const o = [...P.values()].find(v => v !== prev); const d0 = Math.hypot(prev[0] - o[0], prev[1] - o[1]), d1_ = Math.hypot(e.offsetX - o[0], e.offsetY - o[1]); if (d0 > 0) zoom((e.offsetX + o[0]) / 2, (e.offsetY + o[1]) / 2, d1_ / d0); }
+      else if (ini) { const [x, y] = aImg(e.offsetX, e.offsetY); rect = [Math.min(ini[0], x), Math.min(ini[1], y), Math.max(ini[0], x), Math.max(ini[1], y)]; dibujar(); }
+      else if (arr) { vista.x += e.offsetX - arr[0]; vista.y += e.offsetY - arr[1]; arr = [e.offsetX, e.offsetY]; dibujar(); }
+      P.set(e.pointerId, [e.offsetX, e.offsetY]);
+    }
+    lectura(e.offsetX, e.offsetY);
+  });
+  const fin = e => {
+    P.delete(e.pointerId);
+    if (ini) { ini = null; if (rect && (rect[2] - rect[0]) * (rect[3] - rect[1]) > 16) seleccionar('area'); else { rect = null; dibujar(); } }
+    else if (!movio && arr) { const v = leer(...aImg(e.offsetX, e.offsetY)); rect = null; seleccionar(v && v.cu ? v.cu : 0); }
+    arr = null;
+  };
+  cv.addEventListener('pointerup', fin); cv.addEventListener('pointercancel', fin);
+  cv.addEventListener('pointerleave', () => $('lectura').textContent = 'Pasá el mouse sobre el mapa para leer el píxel.');
+}
+function zoom(px, py, f){ const s = Math.min(Math.max(vista.s * f, .1), 40); f = s / vista.s; vista.x = px - (px - vista.x) * f; vista.y = py - (py - vista.y) * f; vista.s = s; dibujar(); }
+function lectura(px, py){
+  const [ix, iy] = aImg(px, py), v = leer(ix, iy);
+  if (!v || v.ndvi == null) { $('lectura').textContent = 'Sin dato'; return; }
+  const E = D.xmin + ix * D.px_vista_m, N = D.ymax - iy * D.px_vista_m;
+  $('lectura').innerHTML = `<b>${v.cu ? 'Cuartel ' + v.cu : 'Fuera de cuarteles'}</b> · E ${E.toFixed(1)} N ${N.toFixed(1)}<br>NDVI ${f2(v.ndvi)} · NDVI canopia ${v.can == null ? '—' : f2(v.can)}<br>Canopia ${Math.round(v.pc)} % · maleza ${Math.round(v.pm)} % · vigor ${['—', 'bajo', 'medio', 'alto'][v.vig] || '—'}`;
+}
+
+/* ---------- selección y panel ---------- */
+function seleccionar(s){ sel = s; if (s !== 'area') rect = null; panel(); hileras(); dibujar(); for (const tr of $('tab').querySelectorAll('tbody tr')) tr.classList.toggle('sel', +tr.dataset.c === sel); }
+function histSVG(box, series, opts = {}){
+  const W = box.clientWidth, H = box.clientHeight, m = {l: 8, r: 8, t: 10, b: 22};
+  const B = D.bins, n = B.length - 1, lo = B[0], hi = B[n];
+  const tot = series.map(s => s.v).reduce((a, v) => a.map((x, i) => x + (v[i] || 0)), new Array(n).fill(0));
+  const mx = Math.max(...tot, 1), X = v => m.l + (v - lo) / (hi - lo) * (W - m.l - m.r), bw = (W - m.l - m.r) / n;
+  let g = '';
+  for (let i = 0; i < n; i++) { let y0 = H - m.b; for (const s of series) { const v = s.v[i] || 0; if (!v) continue; const hh = v / mx * (H - m.t - m.b); g += `<rect x="${X(B[i]).toFixed(1)}" y="${(y0 - hh).toFixed(1)}" width="${Math.max(bw - .6, .6).toFixed(1)}" height="${hh.toFixed(1)}" fill="${s.c}"/>`; y0 -= hh; } }
+  const tk = W < 300 ? [0, .4, .8] : [-.2, 0, .2, .4, .6, .8];
+  g += tk.map(t => `<text x="${X(t)}" y="${H - 5}" text-anchor="middle">${f1(t)}</text>`).join('');
+  g += `<line x1="${m.l}" x2="${W - m.r}" y1="${H - m.b}" y2="${H - m.b}" stroke="var(--rule)"/>`;
+  if (opts.umbral != null) { const x = X(opts.umbral); g += `<line x1="${x}" x2="${x}" y1="${m.t}" y2="${H - m.b}" stroke="var(--ink)" stroke-dasharray="3 3"/><text x="${x + 4}" y="${m.t + 10}">umbral ${f2(opts.umbral)}</text>`; }
+  box.innerHTML = `<svg role="img" aria-label="Histograma de NDVI">${g}</svg>`;
+}
+const SER = h => [{v: h['1'], c: css('--suelo')}, {v: h['2'], c: css('--maleza')}, {v: h['3'], c: css('--canopia')}];
+function filas(rows){ return '<tbody>' + rows.map(r => `<tr><td>${esc(r[0])}</td><td>${esc(r[1])}</td></tr>`).join('') + '</tbody>'; }
+function panel(){
+  if (!D) return;
+  if (sel === 'area' && rect) return panelArea();
+  const c = D.cuarteles.find(x => x.cuartel === sel) || finca();
+  const n = c.n, tot = n['1'] + n['2'] + n['3'], a = v => (v * D.px_proceso_m ** 2 / 1e4);
+  $('selT').textContent = c.cuartel ? `Cuartel ${c.cuartel}` : 'Toda la finca (cuarteles)';
+  $('selS').textContent = `Histograma exacto de NDVI a ${Math.round(D.px_proceso_m * 100)} cm/px, apilado por clase de la máscara.`;
+  histSVG($('hist'), SER(c.hist), {umbral: D.umbral_ndvi});
+  const med = h => { const B = D.bins; let s = 0, t = 0; h.forEach((v, i) => { s += v * (B[i] + B[i + 1]) / 2; t += v; }); return t ? s / t : null; };
+  const vt = c.vigor.reduce((a, b) => a + b, 0) || 1, t = c.tabla;
+  const rows = [['Superficie con dato', f2(a(tot)) + ' ha'], ['Canopia', `${f1(100 * n['3'] / tot)} % · NDVI ${f2(med(c.hist['3']))}`], ['Maleza interfilar', `${f1(100 * n['2'] / tot)} % · NDVI ${f2(med(c.hist['2']))}`], ['Suelo', `${f1(100 * n['1'] / tot)} % · NDVI ${f2(med(c.hist['1']))}`],
+    ['Vigor bajo / medio / alto', c.vigor.map(v => Math.round(100 * v / vt) + ' %').join(' / ')]];
+  if (t) rows.push(['Hileras · distancia', `${t.n_hileras} · ${f2(t.distancia_hileras_m)} m`], ['Orientación · franja', `${f1(t.orientacion_azimut_deg)}° · ${f2(t.ancho_franja_m)} m`], ['NDVI canopia p10 – p90', `${f2(t.ndvi_canopia_p10)} – ${f2(t.ndvi_canopia_p90)}`]);
+  $('selTab').innerHTML = filas(rows);
+}
+function panelArea(){
+  const [x0, y0, x1, y1] = rect.map(Math.round), B = D.bins, n = B.length - 1;
+  const hs = new Array(n).fill(0), hc = new Array(n).fill(0); let N = 0, sc = 0, sm = 0, sn = 0, scn = 0, nc = 0;
+  const bin = v => Math.min(n - 1, Math.max(0, Math.floor((v - B[0]) / (B[n] - B[0]) * n)));
+  for (let y = Math.max(y0, 0); y < Math.min(y1, D.alto); y++) for (let x = Math.max(x0, 0); x < Math.min(x1, D.ancho); x++) {
+    const v = leer(x, y); if (!v || v.ndvi == null) continue;
+    N++; sn += v.ndvi; sc += v.pc; sm += v.pm; hs[bin(v.ndvi)]++;
+    if (v.can != null) { hc[bin(v.can)]++; scn += v.can; nc++; }
+  }
+  $('selT').textContent = 'Área marcada';
+  $('selS').textContent = `${f1((x1 - x0) * D.px_vista_m)} × ${f1((y1 - y0) * D.px_vista_m)} m. Aproximado: píxeles de ${Math.round(D.px_vista_m * 100)} cm (gris = NDVI de todo el píxel, verde = NDVI de su canopia).`;
+  if (!N) { $('hist').innerHTML = ''; $('selTab').innerHTML = filas([['Sin datos en el área', '']]); return; }
+  histSVG($('hist'), [{v: hs, c: css('--mut')}], {umbral: D.umbral_ndvi});
+  const svg = $('hist').querySelector('svg'), W = $('hist').clientWidth, H = $('hist').clientHeight, mx = Math.max(...hs, 1);
+  const X = v => 8 + (v - B[0]) / (B[n] - B[0]) * (W - 16);
+  svg.insertAdjacentHTML('beforeend', `<polyline fill="none" stroke="${css('--canopia')}" stroke-width="2" points="${hc.map((v, i) => `${X((B[i] + B[i + 1]) / 2).toFixed(1)},${(H - 22 - v / mx * (H - 32)).toFixed(1)}`).join(' ')}"/>`);
+  $('selTab').innerHTML = filas([['Superficie con dato', f1(N * D.px_vista_m ** 2) + ' m²'], ['NDVI sin filtrar', f2(sn / N)], ['NDVI canopia', nc ? f2(scn / nc) : '—'], ['Canopia', f1(sc / N) + ' %'], ['Maleza interfilar', f1(sm / N) + ' %']]);
+}
+
+/* ---------- hileras ---------- */
+function hileras(){
+  if (!D) return;
+  const box = $('hil'), cu = typeof sel === 'number' && sel ? sel : null;
+  const H_ = D.hileras.filter(h => (cu ? h.cuartel === cu : true) && h.ndvi != null);
+  $('hilT').textContent = cu ? `NDVI de canopia por hilera · cuartel ${cu}` : 'NDVI de canopia por hilera · toda la finca';
+  const W = box.clientWidth, H = box.clientHeight, m = {l: 34, r: 6, t: 8, b: 20};
+  if (!H_.length) { box.innerHTML = ''; return; }
+  const vs = H_.map(h => h.ndvi).sort((a, b) => a - b), p10 = vs[Math.floor(vs.length * .1)];
+  const lo = Math.floor((vs[0] - .03) * 20) / 20, hi = Math.ceil((vs[vs.length - 1] + .02) * 20) / 20;
+  const bw = (W - m.l - m.r) / H_.length, Y = v => m.t + (hi - v) / (hi - lo) * (H - m.t - m.b);
+  let g = '';
+  for (let t = lo; t <= hi + 1e-9; t += .05) g += `<line x1="${m.l}" x2="${W - m.r}" y1="${Y(t)}" y2="${Y(t)}" stroke="var(--rule)"/><text x="${m.l - 4}" y="${Y(t) + 4}" text-anchor="end">${f2(t)}</text>`;
+  H_.forEach((h, i) => { g += `<rect data-i="${i}" x="${(m.l + i * bw).toFixed(1)}" y="${Y(h.ndvi).toFixed(1)}" width="${Math.max(bw - (bw > 4 ? 1 : 0), .5).toFixed(1)}" height="${(H - m.b - Y(h.ndvi)).toFixed(1)}" fill="${h.ndvi <= p10 ? css('--alerta') : css('--acc')}"/>`; });
+  g += `<text x="${m.l}" y="${H - 4}">${cu ? 'hilera 1' : 'cuartel 1, hilera 1'}</text><text x="${W - m.r}" y="${H - 4}" text-anchor="end">${H_.length} hileras</text>`;
+  box.innerHTML = `<svg role="img" aria-label="NDVI por hilera">${g}</svg>`;
+  const tip = $('tip'), svg = box.querySelector('svg');
+  svg.onmousemove = e => { const r = e.target.closest('rect'); if (!r) { tip.style.display = 'none'; return; } const h = H_[+r.dataset.i];
+    tip.textContent = `Cuartel ${h.cuartel}, hilera ${h.hilera}: NDVI ${f2(h.ndvi)} · cobertura ${Math.round(h.cobertura * 100)} % · ${f1(h.largo_m)} m`;
+    tip.style.display = 'block'; tip.style.left = Math.min(e.clientX + 12, innerWidth - tip.offsetWidth - 8) + 'px'; tip.style.top = (e.clientY - 34) + 'px';
+    if (hilHi !== h.id) { hilHi = h.id; dibujar(); } };
+  svg.onmouseleave = () => { tip.style.display = 'none'; hilHi = null; dibujar(); };
+}
+
+/* ---------- tabla ---------- */
+function tabla(){
+  const C = [['Cuartel', t => t.cuartel], ['ha', t => f2(t.superficie_ha)], ['Hileras', t => t.n_hileras], ['Dist. m', t => f2(t.distancia_hileras_m)], ['Franja m', t => f2(t.ancho_franja_m)],
+    ['Canopia %', t => f1(t.cobertura_canopia_pct)], ['NDVI canopia', t => f2(t.ndvi_canopia_media)], ['p10–p90', t => `${f2(t.ndvi_canopia_p10)}–${f2(t.ndvi_canopia_p90)}`],
+    ['NDVI sin filtrar', t => f2(t.ndvi_sin_filtrar_media)], ['NDVI interfilar', t => f2(t.ndvi_interfilar_media)], ['Maleza %', t => f1(t.maleza_interfilar_pct)]];
+  const T = D.cuarteles.filter(c => c.cuartel).map(c => c.tabla);
+  $('tab').innerHTML = `<thead><tr>${C.map(c => `<th>${c[0]}</th>`).join('')}</tr></thead><tbody>` + T.map(t => `<tr data-c="${t.cuartel}">${C.map(c => `<td>${esc(c[1](t))}</td>`).join('')}</tr>`).join('') + '</tbody>';
+  $('tab').onclick = e => { const tr = e.target.closest('tbody tr'); if (tr) seleccionar(+tr.dataset.c === sel ? 0 : +tr.dataset.c); };
+}
+
+/* ---------- recortes ---------- */
+function recortes(){
+  $('recs').innerHTML = D.recortes.map((r, i) => { const n = r.n, t = n['1'] + n['2'] + n['3'] || 1;
+    return `<div class="rec"><h3>Cuartel ${r.cuartel}</h3><div class="img" data-i="${i}"><img src="recorte_${r.cuartel}.jpg" alt="RGB 20 por 20 m del cuartel ${r.cuartel}" loading="lazy"><img class="ov" src="recorte_${r.cuartel}_mascara.png" alt=""></div>
+    <div class="fig" id="rh${i}" style="margin-top:8px"></div><p class="nota">Canopia ${f1(100 * n['3'] / t)} % · maleza ${f1(100 * n['2'] / t)} % · suelo ${f1(100 * n['1'] / t)} %</p></div>`; }).join('');
+  for (const el of $('recs').querySelectorAll('.img')) { const ov = el.querySelector('.ov'); el.onpointerenter = () => ov.style.opacity = 0; el.onpointerleave = () => ov.style.opacity = ''; el.onclick = () => ov.style.opacity = ov.style.opacity === '0' ? '' : 0; }
+  const dib = () => D.recortes.forEach((r, i) => histSVG($('rh' + i), SER(r.hist), {umbral: D.umbral_ndvi}));
+  const ro = new ResizeObserver(dib); ro.observe($('recs'));
+  $('pie').textContent = `Fuentes: ${D.fuentes.ndvi}, ${D.fuentes.rgb} · ${D.crs} · generado ${D.generado}.`;
+}
+
+iniciar();
+}
+</script>
+</body>
+</html>

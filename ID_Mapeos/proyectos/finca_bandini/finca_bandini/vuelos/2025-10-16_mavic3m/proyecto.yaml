@@ -1,0 +1,13 @@
+fecha_vuelo: "2025-10-16"
+sensor: mavic3m
+estado: volado             # presupuestado | volado | procesando | entregado | facturado
+alcance: por_cuartel       # finca | por_cuartel
+productos:                 # qué se vendió (activa partes del pipeline)
+  - ndvi
+  - rgb
+drive_crudos: ""           # link a 01_crudos en Drive
+drive_ortomosaicos: ""
+condiciones_vuelo: {altura_m: 100, hora: "", nubosidad: "", viento: ""}
+software_procesado: ""     # DJI Terra / Pix4Dfields / ODM + versión
+overrides: {}              # pisa finca.yaml y config de cultivo
+entregado: {fecha: "", archivos: []}

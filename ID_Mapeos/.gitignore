@@ -1,0 +1,31 @@
+# Datos pesados: van a Drive, no a git
+01_crudos/
+02_ortomosaicos/
+*.tif
+*.tiff
+*.TIF
+*.jpg
+*.JPG
+*.jpeg
+*.png
+*.webp
+!plantillas/**/*.png
+# visor generado por scripts/exportar_visor.py (se regenera; la plantilla vive en plantillas/visor/)
+**/03_analisis/visor/
+*.las
+*.laz
+*.obj
+*.ply
+*.mrk
+*.MRK
+*.zip
+
+# Entregables pesados (el PDF final queda en Drive)
+04_entregables/*.pdf
+04_entregables/*.kmz
+
+# Python
+__pycache__/
+*.pyc
+.venv/
+.ipynb_checkpoints/

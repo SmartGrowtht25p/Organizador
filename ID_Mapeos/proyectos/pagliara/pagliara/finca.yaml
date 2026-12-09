@@ -1,0 +1,11 @@
+finca: "pagliara"
+cultivo: vid           # vid | nogal | papa | otro
+ubicacion: {departamento: "", lat: -33.0903, lon: -68.7043}
+superficie_ha: 60.47          # suma de los 13 cuarteles (perímetro finca 62.95 ha)
+marco_plantacion_m: null   # [entre_hileras, entre_plantas]
+pivot:                     # solo papa / pivot
+  centro: null             # [lon, lat]
+  radio_m: null
+  torres_m: []             # distancias de cada torre al centro
+# Cualquier parámetro de config/cultivos/<cultivo>.yaml se puede pisar acá
+overrides: {}
