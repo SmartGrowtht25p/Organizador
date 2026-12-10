@@ -18,8 +18,16 @@ grilla de 20 cm en UTM 19S. Sin DSM no se separan bien árboles cuyas copas se t
    (los que están a más de 0,35 × la distancia entre hileras se descartan).
    **Distancia entre plantas** = moda de la separación entre picos vecinos de la hilera.
    Picos a menos de 0,6 × esa distancia = mismo árbol (queda el más alto).
-5. **Faltas**: hueco de la hilera > 1,5 × distancia entre plantas → posiciones del marco en el hueco.
-   Se confirma cada una si (a) no hay copa > 1,5 m en un radio de 0,25 × la distancia,
+5. **Huecos de la hilera** (> 1,5 × distancia entre plantas) → posiciones del marco en el hueco.
+   Cada posición se clasifica combinando **marco + altura + NDVI** y nunca queda vacía:
+   - **árbol** (`origen = marco`): copa ≥ 1,5 m en un radio de 0,25 × distancia. Es un árbol cuyo
+     pico el CHM no separó del vecino (copas que se tocan). Antes quedaba sin contar.
+   - **árbol chico** (`origen = marco_chico`): en un disco de 0,7 m, altura ≥ 0,3 m y NDVI ≥ 0,2
+     → replante o árbol chico, cuenta como árbol (y sale como replante).
+   - **falta**: menos de 0,3 m en ese disco y además las condiciones de abajo.
+   Calibración (cuartel 1 de Presidente, revisado completo a mano): coincide con la revisión en el
+   81 % de los puntos corregidos/confirmados (antes 4 %). Medir con `scripts/evaluar_nogal.py`.
+   La falta se confirma si (a) no hay copa > 1,5 m en un radio de 0,25 × la distancia,
    (b) las **dos** hileras vecinas tienen árbol a esa altura, y (c) la hilera no tiene más huecos que
    árboles. Así no se marcan faltas sobre caminos ni bordes. Consecuencias: en la primera y la última
    hilera de cada cuartel **no se marcan faltas**, y un replante de menos de 1,5 m cuenta como falta.

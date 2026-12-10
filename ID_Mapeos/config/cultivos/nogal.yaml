@@ -59,6 +59,12 @@ arboles:
   max_faltas_frac_hilera: 0.5   # hilera con más faltas que esto (fracción) = no es hilera plantada
   radio_correccion_m: 2.0       # "quitar" en correcciones.gpkg borra el árbol/falta más cercano a menos de esto
   faltas_en_cabeceras: false  # contar faltas entre el borde del cuartel y el primer árbol
+  # Cada posición del marco dentro de un hueco de la hilera termina como árbol, árbol chico o falta
+  # (calibrado con la revisión manual del cuartel 1 de Presidente Altamira Alta, 2026-12-10):
+  chico_radio_m: 0.7            # disco centrado en el marco para buscar planta chica (no toma la copa vecina)
+  chico_altura_min_m: 0.3       # altura mínima de un replante / árbol chico...
+  chico_ndvi_min: 0.2           # ...con NDVI (p75 del disco) de planta viva
+  falta_altura_max_m: 0.3       # falta = menos de esto en el disco chico (y hileras vecinas con árbol)
 
 tamano:                         # clases chica / mediana / grande por área de copa
   variable: area_copa_m2        # area_copa_m2 | altura_m | volumen_m3

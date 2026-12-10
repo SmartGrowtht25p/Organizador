@@ -107,19 +107,53 @@ def _max_disco(chm_s, sel, x, y, t_aff, disco, rad_px):
     return float(chm_s[w][disco].max()), float(sel[w][disco].mean())
 
 
-def _confirmar_falta(hil, k, tf, chm_s, sel, t_aff, interior, disco, rad_px, dist_p, cfg_a):
-    """Una posición del marco es falta si: está dentro del cuartel, tiene dato, no hay copa
-    y las DOS hileras vecinas tienen árbol a esa altura (si no, es borde, camino o zona sin plantar).
-    Consecuencia: en la primera y la última hilera del cuartel no se marcan faltas."""
+def _clasificar_posicion(hil, k, tf, chm_s, ndvi_s, sel, t_aff, interior, disco, rad_px, cfg_a):
+    """Posición del marco dentro de un hueco de la hilera: combina las tres evidencias
+    (marco de plantación + altura + NDVI) y nunca la deja vacía.
+
+    Devuelve (tipo, x, y, altura) con tipo:
+      "arbol"  → copa >= arboles.altura_min_m en el disco (árbol que el pico no separó del vecino);
+      "chico"  → altura >= arboles.chico_altura_min_m y NDVI (p75 del disco) >= arboles.chico_ndvi_min
+                 (replante o árbol chico: planta viva baja);
+      "falta"  → nada de lo anterior y las DOS hileras vecinas tienen árbol a esa altura;
+      None     → fuera del cuartel, sin dato, o falta no confirmada (borde, camino, zona sin plantar).
+    Consecuencia: en la primera y la última hilera del cuartel no se marcan faltas (sí árboles)."""
     x0, y0 = hil.origen
     sf = _centro_hilera(hil, k, np.array([tf]))[0]
     xf, yf = st_a_xy(sf, tf, hil.azimut)
     xf, yf = xf + x0, yf + y0
     if not interior.contains(Point(xf, yf)):
         return None
-    m = _max_disco(chm_s, sel, xf, yf, t_aff, disco, rad_px)
-    if m is None or m[1] < 0.8 or m[0] >= cfg_a["altura_min_m"]:
+    r0, c0 = (int(round(v_)) for v_ in _rc(xf, yf, t_aff))
+    if not (rad_px <= r0 < chm_s.shape[0] - rad_px and rad_px <= c0 < chm_s.shape[1] - rad_px):
         return None
+    w = (slice(r0 - rad_px, r0 + rad_px + 1), slice(c0 - rad_px, c0 + rad_px + 1))
+    if sel[w][disco].mean() < 0.8:
+        return None
+    h = np.where(disco, np.nan_to_num(chm_s[w], nan=0.0), -1.0)
+    i, j = np.unravel_index(int(np.argmax(h)), h.shape)
+    hmax = float(h[i, j])
+    xa, ya = _xy(np.array([r0 - rad_px + i]), np.array([c0 - rad_px + j]), t_aff)
+    if hmax >= cfg_a["altura_min_m"]:
+        return "arbol", float(xa[0]), float(ya[0]), hmax
+    # planta chica: se mira un disco más chico, centrado en el marco, para no tomar el borde de la copa vecina
+    rp = max(1, int(round(cfg_a.get("chico_radio_m", 0.7) / abs(t_aff.a))))
+    rp = min(rp, rad_px)
+    wc = (slice(r0 - rp, r0 + rp + 1), slice(c0 - rp, c0 + rp + 1))
+    yy, xx = np.mgrid[-rp:rp + 1, -rp:rp + 1]
+    dc = xx ** 2 + yy ** 2 <= rp ** 2
+    hc = np.where(dc, np.nan_to_num(chm_s[wc], nan=0.0), -1.0)
+    ic, jc = np.unravel_index(int(np.argmax(hc)), hc.shape)
+    hchico = float(hc[ic, jc])
+    if ndvi_s is not None:
+        nv = ndvi_s[wc][dc]
+        nv = nv[np.isfinite(nv)]
+        n75 = float(np.percentile(nv, 75)) if nv.size else np.nan
+        if hchico >= cfg_a.get("chico_altura_min_m", 0.3) and n75 >= cfg_a.get("chico_ndvi_min", 0.2):
+            xc, yc = _xy(np.array([r0 - rp + ic]), np.array([c0 - rp + jc]), t_aff)
+            return "chico", float(xc[0]), float(yc[0]), hchico
+    if hchico >= cfg_a.get("falta_altura_max_m", 0.3):
+        return None     # algo hay (maleza, planta muy débil): no se afirma árbol ni falta
     for kv in (k - 1, k + 1):
         if not 0 <= kv < len(hil.centros_s):
             return None
@@ -128,7 +162,7 @@ def _confirmar_falta(hil, k, tf, chm_s, sel, t_aff, interior, disco, rad_px, dis
         mv = _max_disco(chm_s, sel, xv + x0, yv + y0, t_aff, disco, rad_px)
         if mv is None or mv[0] < cfg_a["altura_min_m"]:
             return None
-    return float(xf), float(yf), m[0]
+    return "falta", float(xf), float(yf), hmax
 
 
 # ------------------------------------------------------------------ cuartel
@@ -143,7 +177,7 @@ def aplicar_correcciones(corr, arboles, faltas, hil, k2nh, chm_s, t_aff, c, dist
     Devuelve el conteo de cada tipo aplicado y de las que no encontraron nada para quitar.
     """
     st = dict(arboles_agregados=0, arboles_quitados=0, faltas_agregadas=0, faltas_quitadas=0,
-              correcciones_sin_efecto=0)
+              correcciones_sin_efecto=0, correcciones_ya_detectadas=0)
     if corr is None or not len(corr):
         return st
     rad2 = min(cfg_a["radio_correccion_m"], 0.5 * dist_p) ** 2
@@ -176,6 +210,12 @@ def aplicar_correcciones(corr, arboles, faltas, hil, k2nh, chm_s, t_aff, c, dist
                 lista.pop(i)
                 st["arboles_quitados" if tipo == "quitar_arbol" else "faltas_quitadas"] += 1
             elif tipo == "agregar_arbol":
+                if cercano(arboles, x, y) is not None:   # el proceso ya lo cuenta (p. ej. por marco)
+                    st["correcciones_ya_detectadas"] += 1
+                    i = cercano(faltas, x, y)
+                    if i is not None:
+                        faltas.pop(i)
+                    continue
                 r, cc = (int(round(v_)) for v_ in _rc(x, y, t_aff))
                 r = min(max(r, 0), chm_s.shape[0] - 1)
                 cc = min(max(cc, 0), chm_s.shape[1] - 1)
@@ -187,13 +227,16 @@ def aplicar_correcciones(corr, arboles, faltas, hil, k2nh, chm_s, t_aff, c, dist
                                     altura_pico_m=float(chm_s[r, cc]), origen="manual"))
                 st["arboles_agregados"] += 1
             else:
+                if cercano(faltas, x, y) is not None:
+                    st["correcciones_ya_detectadas"] += 1
+                    continue
                 faltas.append(dict(cuartel=c, hilera=hilera(x, y), x=float(x), y=float(y),
                                    altura_max_m=np.nan, origen="manual"))
                 st["faltas_agregadas"] += 1
     return st
 
 
-def procesar_cuartel(c, poligono, sel, copa, chm_s, grilla, cfg, corr=None, log=print):
+def procesar_cuartel(c, poligono, sel, copa, chm_s, grilla, cfg, corr=None, ndvi_s=None, log=print):
     """Hileras, árboles y faltas de un cuartel. `sel`, `copa`, `chm_s` ya recortados a su ventana.
 
     `corr`: correcciones manuales del cuartel (columnas x, y, tipo), se aplican al final."""
@@ -215,7 +258,8 @@ def procesar_cuartel(c, poligono, sel, copa, chm_s, grilla, cfg, corr=None, log=
     if S is None or not len(pk):
         return hil, [], [], [], dict(distancia_plantas_m=np.nan, picos=len(pk), n_arboles_auto=0, n_faltas_auto=0,
                                      arboles_agregados=0, arboles_quitados=0, faltas_agregadas=0,
-                                     faltas_quitadas=0, correcciones_sin_efecto=0)
+                                     faltas_quitadas=0, correcciones_sin_efecto=0,
+                                     correcciones_ya_detectadas=0, arboles_por_marco=0, chicos_por_marco=0)
     ds = np.abs(S - s[None])
     kh = np.argmin(ds, axis=0)
     en_hil = ds[kh, np.arange(len(kh))] <= cfg_a["dist_max_hilera_frac"] * dist_h
@@ -244,6 +288,7 @@ def procesar_cuartel(c, poligono, sel, copa, chm_s, grilla, cfg, corr=None, log=
     yy, xx = np.mgrid[-rad_px:rad_px + 1, -rad_px:rad_px + 1]
     disco = xx ** 2 + yy ** 2 <= rad_px ** 2
     interior = poligono.buffer(-0.5)
+    n_marco = dict(arbol=0, chico=0)
     for k in range(len(hil.centros_s)):
         geom = LineString(lineas[k]).intersection(poligono)
         idx = np.flatnonzero(en_hil & (kh == k))
@@ -273,11 +318,20 @@ def procesar_cuartel(c, poligono, sel, copa, chm_s, grilla, cfg, corr=None, log=
                 cand += [primero - sgn * j * dist_p for j in range(1, n + 1)]
         conf = []
         for tf in cand:
-            p = _confirmar_falta(hil, k, tf, chm_s, sel, t_aff, interior, disco, rad_px, dist_p, cfg_a)
-            if p is not None:
-                conf.append(p)
+            p = _clasificar_posicion(hil, k, tf, chm_s, ndvi_s, sel, t_aff, interior, disco, rad_px, cfg_a)
+            if p is None:
+                continue
+            tipo, xq, yq, hq = p
+            if tipo == "falta":
+                conf.append((xq, yq, hq))
+                continue
+            r_, c_ = (int(round(v_)) for v_ in _rc(xq, yq, t_aff))
+            arboles.append(dict(cuartel=c, hilera=n_h, x=xq, y=yq, r=r_, c=c_, altura_pico_m=hq,
+                                origen="marco" if tipo == "arbol" else "marco_chico"))
+            n_marco[tipo] += 1
         # una "hilera" con más huecos que árboles no es una hilera plantada (camino o borde del cuartel)
-        if conf and len(conf) > cfg_a["max_faltas_frac_hilera"] * (len(conf) + acep.size):
+        n_arb_h = sum(1 for a in arboles if a["hilera"] == n_h)
+        if conf and len(conf) > cfg_a["max_faltas_frac_hilera"] * (len(conf) + n_arb_h):
             conf = []
         for xf, yf, hmax in conf:
             faltas.append(dict(cuartel=c, hilera=n_h, x=xf, y=yf, altura_max_m=hmax, origen="auto"))
@@ -288,9 +342,11 @@ def procesar_cuartel(c, poligono, sel, copa, chm_s, grilla, cfg, corr=None, log=
         fh["n_arboles"] = sum(1 for a in arboles if a["hilera"] == fh["hilera"])
         fh["n_faltas"] = sum(1 for f in faltas if f["hilera"] == fh["hilera"])
     info = dict(distancia_plantas_m=dist_p, picos=int(len(pk)), picos_fuera_hilera=fuera,
-                n_arboles_auto=n_a_auto, n_faltas_auto=n_f_auto, **st)
+                n_arboles_auto=n_a_auto, n_faltas_auto=n_f_auto,
+                arboles_por_marco=n_marco["arbol"], chicos_por_marco=n_marco["chico"], **st)
     msg = (f"Cuartel {c}: {n_h} hileras a {dist_h:.2f} m (azimut {hil.azimut:.1f}°), "
-           f"plantas a {dist_p:.2f} m, {n_a_auto} árboles, {n_f_auto} faltas "
+           f"plantas a {dist_p:.2f} m, {n_a_auto} árboles (de ellos {n_marco['arbol']} por marco y "
+           f"{n_marco['chico']} chicos), {n_f_auto} faltas "
            f"({fuera} picos fuera de hilera descartados)")
     if any(st.values()):
         msg += (f" · correcciones: +{st['arboles_agregados']}/−{st['arboles_quitados']} árboles, "
@@ -346,7 +402,7 @@ def procesar_nogal(ndvi: np.ndarray, dsm: np.ndarray, grilla, cuarteles: gpd.Geo
                                grilla.crs, rs[-1] + 1 - rs[0], cs[-1] + 1 - cs[0])
         corr_c = corr[corr.geometry.within(fila.geometry)] if corr is not None else None
         hil, arb, fal, fh, inf = procesar_cuartel(c, fila.geometry, sel_full[sl], copa[sl], chm_s[sl],
-                                                  sub, cfg, corr=corr_c, log=log)
+                                                  sub, cfg, corr=corr_c, ndvi_s=ndvi[sl], log=log)
         inf.update(distancia_hileras_m=hil.distancia_m, azimut=hil.azimut)
         info[c] = inf
         if not arb:
