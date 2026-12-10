@@ -1,15 +1,83 @@
-# Nogal — conteo de árboles + NDVI por árbol
+# Nogal — conteo de árboles, faltas, tamaño de copa y NDVI por árbol
+# Todo parámetro se puede pisar en finca.yaml / proyecto.yaml (clave `overrides`).
 cultivo: nogal
 indice_base: ndvi
-deteccion_arboles:
-  metodo: maximos_locales_chm   # CHM = DSM - DTM; fallback: maximos en NDVI suavizado
-  marco_plantacion_m: [7, 7]    # entre hileras, entre plantas (pisar en finca.yaml)
-  altura_min_m: 1.5
-  radio_busqueda_m: 2.5
+
+proceso:
+  resolucion_m: 0.20            # grilla de trabajo (NDVI, DSM y RGB se remuestrean acá)
+
+terreno:                        # DTM a partir del DSM: suelo desnudo interpolado
+  ndvi_max_suelo: 0.35          # píxel con NDVI menor = candidato a suelo
+  bloque_m: 2.0                 # el suelo se resume por bloques de este lado
+  percentil_bloque: 20          # cota del bloque = percentil bajo del suelo (evita pasto/rastrojo)
+  min_frac_suelo: 0.10          # fracción mínima de suelo en el bloque para usarlo
+  outlier_m: 0.5                # bloques más altos que su entorno + esto se descartan (arbustos)
+  ventana_outlier_m: 20.0
+  suavizado_m: 4.0              # sigma del suavizado final del DTM
+
+copas:
+  altura_min_m: 1.0             # CHM mayor = copa
+  ndvi_min: 0.30                # y NDVI mayor (saca postes, galpones, tanques)
+  suavizado_m: 0.40             # sigma del suavizado del CHM para buscar picos
+
+hileras:                        # mismos parámetros que vid (detección por perfil perpendicular)
+  orientacion: auto
+  paso_angulo_grueso: 1.0
+  paso_angulo_fino: 0.1
+  max_muestras_orientacion: 300000
+  pasa_altos_m: 20.0
+  distancia_m: auto
+  rango_distancia_m: [4.0, 12.0]
+  suavizado_perfil_m: 0.4
+  sep_min_frac: 0.6
+  prominencia_min_frac: 0.10
+  peso_min_frac: 0.2
+  segmento_m: 30.0
+  tolerancia_centro_frac: 0.25
+  suavizado_segmentos: 3
+  ancho_franja_m: auto
+  ancho_franja_rango_m: [2.0, 8.0]
+  largo_min_hilera_m: 10.0
+
+cuarteles:                      # separación automática por bloques (si no hay cuarteles.gpkg)
+  resolucion_m: 1.0
+  densidad_min: 0.15            # fracción de copa mínima del bloque de 1 m
+  cierre_m: 4.0                 # une hileras (debe ser < medio ancho de callejón)
+  apertura_m: 3.0               # corta puentes finos entre cuarteles
+  superficie_min_ha: 0.5
+  simplificar_m: 1.0
+
+arboles:
+  altura_min_m: 1.5            # pico del CHM más bajo no es árbol (una falta puede tener un replante < 1,5 m)
+  sep_min_m: 1.5                # primera pasada de picos
+  distancia_plantas_m: auto     # auto (moda de la separación entre picos vecinos de la hilera) o metros
+  rango_distancia_plantas_m: [2.5, 10.0]
+  sep_min_frac: 0.6             # dos picos de la misma hilera a menos de 0.6 × distancia = mismo árbol
+  dist_max_hilera_frac: 0.35    # picos a más de 0.35 × distancia entre hileras del centro = fuera de hilera
+  falta_umbral_frac: 1.5        # hueco > 1.5 × distancia entre plantas = al menos una falta
+  falta_radio_frac: 0.25        # la falta se confirma si no hay copa (CHM < altura_min) en ese radio
+  max_faltas_frac_hilera: 0.5   # hilera con más faltas que esto (fracción) = no es hilera plantada
+  radio_correccion_m: 2.0       # "quitar" en correcciones.gpkg borra el árbol/falta más cercano a menos de esto
+  faltas_en_cabeceras: false  # contar faltas entre el borde del cuartel y el primer árbol
+
+tamano:                         # clases chica / mediana / grande por área de copa
+  variable: area_copa_m2        # area_copa_m2 | altura_m | volumen_m3
+  metodo: relativo              # relativo (a la mediana de la finca) | cuantiles | fijo
+  cortes_rel: [0.6, 1.3]        # chica < 60 % de la mediana; grande > 130 %
+  cortes_fijos: null            # p. ej. [10, 25] (m²) si metodo = fijo
+  replante_umbral_rel: 0.5      # < 50 % de la mediana del cuartel = replante (se marca aparte)
+
+clases_vigor:                   # NDVI medio de cada copa
+  metodo: cuantiles             # cuantiles (de toda la finca) | fijo
+  n_clases: 3
+  cortes_fijos: null
+
 productos:
   conteo_arboles: true          # siempre
-  ndvi_promedio_por_arbol: true
-  volumen_copa: false           # requiere DSM/DTM de fotogrametría
-  faltas: true                  # posiciones del marco sin árbol
-  replantes: true               # árboles chicos (altura/diámetro bajo vs. vecinos)
-  replante_umbral_rel: 0.5      # < 50% del tamaño mediano del cuartel
+  faltas: true
+  ndvi_por_arbol: true
+  volumen_copa: false           # se calcula igual (volumen aparente); true = mapa de volumen en entregables
+
+control:
+  zoom_m: 40.0                  # lado del recorte de control
+  resolucion_rgb_m: 0.04

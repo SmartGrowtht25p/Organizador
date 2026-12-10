@@ -1,0 +1,4 @@
+cliente: "Presidente"  # nombre comercial
+razon_social: ""
+contacto: {nombre: "", telefono: "", email: ""}
+notas: "Fincas: Altamira Alta (nogal), Altamira Baja, Los Árboles (nogal y vid)."

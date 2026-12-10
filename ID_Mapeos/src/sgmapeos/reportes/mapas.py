@@ -222,6 +222,126 @@ def grafico_cuarteles(tabla, ruta, titulo, subtitulo, estilo):
     plt.close(fig)
 
 
+# ------------------------------------------------------------------- nogal
+COL_TAMANO = {"chica": "#f4a259", "mediana": "#8cc084", "grande": "#1a6e3c"}
+COL_FALTA = "#e4572e"
+
+
+def _fondo_gris(ax, rgb, ext):
+    g = rgb.mean(-1)
+    gris = np.dstack([0.55 * g + 0.45 * 255] * 3).astype("uint8")
+    gris[(rgb == 0).all(-1)] = 255
+    ax.imshow(gris, extent=ext, interpolation="bilinear")
+
+
+def _ms(ext, n=1):
+    """Tamaño de marcador (pt²) según la escala del mapa: ~2 m de diámetro."""
+    return max(0.6, (2.0 / (ext[1] - ext[0]) * 16 * 72) ** 2 * 0.5) * n
+
+
+def mapa_arboles(rgb, grilla, cuarteles, arboles, faltas, ruta, titulo, subtitulo, estilo,
+                 color_por="tamano", ver_arboles=True):
+    """Árboles como puntos coloreados por clase de tamaño y faltas como cruces rojas."""
+    ext = grilla.extent()
+    fig, ax = figura_mapa(grilla, titulo, subtitulo)
+    _fondo_gris(ax, rgb, ext)
+    ley = []
+    if ver_arboles and len(arboles):
+        for k, col in COL_TAMANO.items():
+            a = arboles[arboles[color_por] == k]
+            ax.scatter(a["x"], a["y"], s=_ms(ext), c=col, lw=0)
+            ley.append(Patch(color=col, label=f"Planta {k} ({len(a):,})".replace(",", ".")))
+    if faltas is not None and len(faltas):
+        ax.scatter(faltas["x"], faltas["y"], s=_ms(ext, 4), c=COL_FALTA, marker="x",
+                   lw=0.8 if ver_arboles else 1.2)
+        ley.append(plt.Line2D([], [], color=COL_FALTA, marker="x", ls="", label=f"Falta ({len(faltas):,})".replace(",", ".")))
+    _cuarteles(ax, cuarteles)
+    ax.legend(handles=ley, loc="lower right", fontsize=9, frameon=True, framealpha=0.9)
+    cerrar(fig, ax, ruta, estilo["mapa"]["dpi"], ext)
+
+
+def mapa_copas(valores, grilla, cuarteles, ruta, titulo, subtitulo, estilo, fondo_rgb=None,
+               cmap="RdYlGn", vmin=None, vmax=None, etiqueta=""):
+    """Cada copa pintada con un valor por árbol (NDVI medio, altura…)."""
+    ext = grilla.extent()
+    fig, ax = figura_mapa(grilla, titulo, subtitulo)
+    if fondo_rgb is not None:
+        _fondo_gris(ax, fondo_rgb, ext)
+    im = ax.imshow(np.ma.masked_invalid(valores), extent=ext, cmap=cmap, vmin=vmin, vmax=vmax,
+                   interpolation="nearest")
+    _cuarteles(ax, cuarteles)
+    cb = fig.colorbar(im, ax=ax, orientation="horizontal", fraction=0.04, pad=0.02, shrink=0.4)
+    cb.set_label(etiqueta, color=TINTA_2, fontsize=9)
+    cb.outline.set_visible(False)
+    cerrar(fig, ax, ruta, estilo["mapa"]["dpi"], ext)
+
+
+def grafico_cuarteles_nogal(tabla, ruta, titulo, subtitulo, estilo):
+    """Barras apiladas por cuartel: plantas chicas / medianas / grandes y faltas, con NDVI medio."""
+    cu = [str(r["cuartel"]) for r in tabla]
+    x = np.arange(len(cu))
+    fig, ax = plt.subplots(figsize=(10, 5))
+    base = np.zeros(len(cu))
+    for k in ("grande", "mediana", "chica"):
+        v = np.array([r[f"n_{k}"] for r in tabla], float)
+        ax.bar(x, v, 0.6, bottom=base, color=COL_TAMANO[k], label=f"Planta {k}")
+        base += v
+    f = np.array([r["n_faltas"] for r in tabla], float)
+    ax.bar(x, f, 0.6, bottom=base, color=COL_FALTA, label="Faltas")
+    for i, r in enumerate(tabla):
+        ax.text(i, base[i] + f[i], f"{r['n_arboles']:,} árb.\n{r['faltas_pct']:.1f} % faltas\nNDVI {r['ndvi_arbol_media']:.2f}"
+                .replace(",", "X").replace(".", ",").replace("X", "."),
+                ha="center", va="bottom", fontsize=8.5, color=TINTA)
+    ax.set_xticks(x, [f"Cuartel {c}" for c in cu], color=TINTA)
+    ax.set_ylabel("Posiciones de plantación", color=TINTA_2)
+    ax.set_ylim(0, (base + f).max() * 1.25)
+    ax.tick_params(colors=TINTA_2)
+    for s in ("top", "right", "left"):
+        ax.spines[s].set_visible(False)
+    ax.spines["bottom"].set_color("#cccccc")
+    ax.yaxis.grid(True, color="#eeeeee")
+    ax.set_axisbelow(True)
+    ax.legend(loc="upper left", frameon=False, fontsize=9, ncol=4)
+    fig.suptitle(titulo, x=0.01, ha="left", fontsize=13, fontweight="bold", color=TINTA)
+    ax.set_title(subtitulo, loc="left", fontsize=9, color=TINTA_2)
+    fig.savefig(ruta, dpi=estilo["mapa"]["dpi"], bbox_inches="tight", facecolor="white")
+    plt.close(fig)
+
+
+def control_arboles(recortes, ruta, titulo, subtitulo, dpi=130):
+    """Panel de control: RGB de alta resolución con contorno de copas, árboles y faltas."""
+    n = len(recortes)
+    cols = min(n, 3)
+    filas = int(np.ceil(n / cols))
+    fig, axs = plt.subplots(filas, cols, figsize=(6 * cols, 6.3 * filas), squeeze=False)
+    for ax in axs.ravel():
+        ax.set_axis_off()
+    for j, r in enumerate(recortes):
+        ax = axs.ravel()[j]
+        ax.imshow(r["rgb"], extent=r["ext_rgb"], interpolation="bilinear")
+        cp = r["copas"]
+        borde = (cp != np.roll(cp, 1, 0)) | (cp != np.roll(cp, 1, 1))
+        ov = np.zeros((*cp.shape, 4))
+        ov[borde & (cp > 0)] = (1, 1, 0, 0.9)
+        ax.imshow(ov, extent=r["ext_m"], interpolation="nearest")
+        a, f = r["arboles"], r["faltas"]
+        ax.scatter(a["x"], a["y"], s=22, c=[COL_TAMANO.get(t, "#fff") for t in a["tamano"]],
+                   edgecolors="black", lw=0.6)
+        if len(f):
+            ax.scatter(f["x"], f["y"], s=90, c=COL_FALTA, marker="x", lw=2.2)
+        ax.set_xlim(r["ext_rgb"][0], r["ext_rgb"][1])
+        ax.set_ylim(r["ext_rgb"][2], r["ext_rgb"][3])
+        ax.set_title(r["nombre"], fontsize=10, color=TINTA)
+    ley = [Patch(color=c, label=f"Planta {k}") for k, c in COL_TAMANO.items()]
+    ley += [plt.Line2D([], [], color=COL_FALTA, marker="x", ls="", label="Falta"),
+            Patch(facecolor="none", edgecolor="yellow", label="Contorno de copa")]
+    fig.legend(handles=ley, loc="lower center", ncol=5, fontsize=10, frameon=False)
+    fig.suptitle(f"{titulo}\n{subtitulo}", x=0.01, ha="left", fontsize=12, color=TINTA)
+    fig.tight_layout(rect=(0, 0.03, 1, 0.95))
+    fig.savefig(ruta, dpi=dpi, facecolor="white")
+    plt.close(fig)
+
+
 def control_hileras(recortes, ruta, titulo, subtitulo, dpi=150):
     """Panel de control: para cada recorte, RGB solo y RGB con canopia / maleza / bordes de franja.
 

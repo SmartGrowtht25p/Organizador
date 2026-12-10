@@ -1,0 +1,8 @@
+finca: "altamira_alta"
+cultivo: nogal           # vid | nogal | papa | otro
+ubicacion: {departamento: "", lat: -33.8027, lon: -69.2016}
+superficie_ha: null
+marco_plantacion_m: null   # [entre_hileras, entre_plantas] — lo mide procesar_nogal.py por cuartel
+# Cuarteles 1–10 en limites/cuarteles.gpkg (de los shapefiles Limites_N de QGIS,
+# D:\Mapas\6.Presidente_Térmico\2.AltamiraAlta\Cuartel_NN). Los cuarteles 6–10 quedan fuera del vuelo de nogal.
+overrides: {}
