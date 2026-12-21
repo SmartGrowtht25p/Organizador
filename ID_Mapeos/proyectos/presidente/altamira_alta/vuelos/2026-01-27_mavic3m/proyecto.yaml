@@ -1,0 +1,16 @@
+fecha_vuelo: "2026-01-27"
+sensor: mavic3m
+estado: procesando         # presupuestado | volado | procesando | entregado | facturado
+alcance: por_cuartel       # finca | por_cuartel
+productos:                 # qué se vendió (activa partes del pipeline)
+  - conteo_arboles
+  - faltas
+  - ndvi_por_arbol
+  - tamano_planta
+  - rgb
+drive_crudos: ""           # link a 01_crudos en Drive
+drive_ortomosaicos: ""     # local: D:\Mapas\Presidente (result.tif = RGB, NDVI.tif, dsm.tif)
+condiciones_vuelo: {altura_m: null, hora: "", nubosidad: "", viento: ""}  # vuelo alto: GSD RGB 2,9 cm, DSM 5,7 cm
+software_procesado: "DJI Terra"
+overrides: {}              # pisa finca.yaml y config de cultivo
+entregado: {fecha: "", archivos: []}

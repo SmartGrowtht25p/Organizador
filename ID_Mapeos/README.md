@@ -114,3 +114,51 @@ python scripts/exportar_visor.py --ndvi NDVI.tif --rgb RGB.tif --salida <vuelo>
 El control automático avisa superficies fuera del ortomosaico, cuarteles con
 poca vegetación (callejones o caminos incluidos) y superposiciones, pero **no**
 detecta árboles o cortinas metidos dentro de un cuartel: el mapa se mira a ojo.
+
+## Nogal: conteo, faltas, tamaño y NDVI por árbol
+
+Necesita el **DSM** además del NDVI y el RGB (la altura de cada árbol = DSM − terreno).
+Mismo flujo de cuarteles que vid (automáticos → revisar → `--aprobar-cuarteles`); si la finca ya
+tiene `limites/cuarteles.gpkg` se usa directo, y los cuarteles fuera del vuelo se omiten.
+
+```bash
+python scripts/procesar_nogal.py --ndvi NDVI.tif --rgb RGB.tif --dsm DSM.tif --salida <vuelo>
+python scripts/exportar_visor_nogal.py --ndvi NDVI.tif --rgb RGB.tif --salida <vuelo>
+```
+
+Revisar siempre `03_analisis/control_arboles.png` (puntos y faltas sobre el RGB). Método y límites
+en `metodos/nogal_conteo_volumen.md`.
+
+### Corregir el conteo en QGIS
+
+Las correcciones a mano van en **`<vuelo>/correcciones.gpkg`** (lo crea la primera corrida). El
+proceso las aplica cada vez que se corre, así que nunca se pierden aunque cambien los parámetros.
+`arboles.gpkg` y `faltas.gpkg` **no se editan**: se regeneran.
+
+1. Armar el proyecto QGIS del vuelo (una vez; la primera vez crea las pirámides del RGB):
+   ```powershell
+   & "C:\Program Files\QGIS 3.40.11\bin\python-qgis-ltr.bat" scripts\qgis\proyecto_nogal.py --rgb <RGB.tif> --ndvi <NDVI.tif> --salida <vuelo>
+   ```
+2. Abrir `<vuelo>/revision_qgis.qgz`. Capa **Correcciones (editar acá)** → lápiz → *Agregar punto*
+   → clic en el mapa → elegir el tipo (queda el último elegido, así se marcan varios seguidos):
+   - **Agregar árbol**: en el centro del árbol que no contó.
+   - **Quitar árbol**: sobre (o cerca, < 2 m) del punto contado de más.
+   - **Agregar falta**: en el lugar del marco donde falta la planta.
+   - **Quitar falta**: sobre la cruz que no es falta.
+   Un "agregar árbol" encima de una falta automática también la borra.
+3. **Cuarteles**: editar la capa *Cuarteles de la finca* (herramienta de vértices, con
+   *Enganche* activado para que no se superpongan con el vecino). Esa capa es
+   `limites/cuarteles.gpkg`: vale para todos los vuelos de la finca.
+4. Guardar la edición, **cerrar QGIS** y volver a correr `procesar_nogal.py` (y el visor).
+   Si QGIS quedó abierto, el script avisa al principio.
+
+La tabla por cuartel trae el **error medido**: `arboles_agregados`, `arboles_quitados`,
+`faltas_agregadas`, `faltas_quitadas` y `error_conteo_pct` (solo sobre lo que se revisó). Si un
+cuartel acumula muchos "quitar árbol" seguidos en la hilera, la distancia entre plantas medida es
+corta: fijarla en `finca.yaml` (`overrides: {arboles: {distancia_plantas_m: 5.0}}`).
+
+El visor lee sus datos con `fetch`, así que se abre con un servidor local, no con doble clic:
+
+```bash
+python -m http.server 8765 --directory <vuelo>/03_analisis/visor   # y abrir http://127.0.0.1:8765
+```

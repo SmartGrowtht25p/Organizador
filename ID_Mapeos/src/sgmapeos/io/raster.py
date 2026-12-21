@@ -124,6 +124,15 @@ def leer_rgb_en_grilla(ruta, grilla: Grilla) -> np.ndarray:
     return np.clip(out, 0, 255).astype("uint8").transpose(1, 2, 0)
 
 
+def leer_banda_en_grilla(ruta, grilla: Grilla, banda: int = 1) -> np.ndarray:
+    """Una banda (p. ej. DSM) como float32 remuestreada (promedio) a la grilla. NaN = sin dato."""
+    out = np.full((grilla.alto, grilla.ancho), np.nan, dtype="float32")
+    with rasterio.open(ruta) as src:
+        reproject(rasterio.band(src, banda), out, dst_transform=grilla.transform, dst_crs=grilla.crs,
+                  src_nodata=src.nodata, dst_nodata=np.nan, resampling=Resampling.average)
+    return out
+
+
 def leer_rgb_ventana(ruta, bounds, crs, resolucion: float) -> tuple[np.ndarray, tuple]:
     """RGB de una ventana (xmin, ymin, xmax, ymax en `crs`) a `resolucion` m.
 

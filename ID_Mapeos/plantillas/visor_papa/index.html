@@ -1,0 +1,437 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Visor NDVI papa · Cuartel 9</title>
+<meta name="claude:search" content="Visor de dos vuelos con dron sobre un pivot de papa, a los 70 y a los 120 días de plantación: mapa por capas (RGB, NDVI, tamaño de planta, cambio) con zoom, lectura de cada píxel y comparación deslizante entre fechas. Clasifica el cultivo en plantas chicas, medianas y grandes por NDVI, muestra cómo pasa cada zona de una clase a otra y resume por sector del pivot. Funciona como una mesa de SIG liviana.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter+Tight:wght@600;700&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+/* VOICE work: mesa de análisis para el agrónomo, densa y ordenada (misma línea que los visores de viñedo)
+   IDEA la mesa de SIG con dos fotos del mismo lote: el mapa por capas manda, la comparación al costado
+   PICTURE el pivot navegable con cortina deslizante 70 | 120 días y lectura de píxel; matriz de cambio de clase
+   COLOUR blanco, tinta verde-negra, acento verde #1f6b4a; chica #d7301f, mediana #fdae61, grande #1a9850; 70 DDP azul #4a63c8
+   TYPE Inter Tight 700 + Inter
+   LAYOUT título y cifras arriba; mapa 2/3 + panel 1/3; debajo sectores, matriz y recortes; en teléfono todo apilado */
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#0e1411);--ink:light-dark(#14201a,#e6ede8);--mut:light-dark(#5b6b62,#9aaba1);--rule:light-dark(#dfe6e2,#26322c);--pan:light-dark(#f3f6f4,#151e19);--acc:light-dark(#1f6b4a,#4fc08d);--v1:light-dark(#4a63c8,#8fa2f0);--v2:var(--ink);--c1:#d7301f;--c2:#fdae61;--c3:#1a9850;--alerta:#e4572e}
+:root[data-theme=light]{color-scheme:light}
+:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0}
+body{background:var(--bg);color:var(--ink);font:16px/1.5 Inter,system-ui,sans-serif;overflow-x:clip}
+.band{padding:clamp(20px,3vw,36px) max(4vw,16px)}
+.wrap{max-width:1240px;margin:0 auto}
+h1{font:700 clamp(26px,3.4vw,40px)/1.1 "Inter Tight",Inter,sans-serif;letter-spacing:-.02em;margin:0 0 6px;text-wrap:balance}
+h2{font:700 22px/1.2 "Inter Tight",Inter,sans-serif;margin:0 0 4px}
+.sub{color:var(--mut);margin:0;font-size:15px}
+.cifras{display:grid;grid-template-columns:repeat(auto-fit,minmax(9.5em,1fr));gap:0;margin-top:18px;border-top:1px solid var(--rule)}
+.cifras div{padding:10px 12px 4px 0}
+.cifras b{display:block;font:700 26px/1.1 "Inter Tight",Inter,sans-serif;white-space:nowrap}
+.cifras span{font-size:13px;color:var(--mut)}
+.mesa{display:grid;grid-template-columns:minmax(0,2fr) minmax(0,1fr);gap:20px;align-items:start}
+@media(max-width:900px){.mesa{grid-template-columns:minmax(0,1fr)}}
+.barra{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin-bottom:8px}
+.barra label{font-size:13px;color:var(--mut);margin-right:2px}
+button,select,input{font:500 14px Inter,sans-serif;min-height:40px;padding:0 12px;border-radius:8px;border:1px solid var(--rule);background:var(--bg);color:var(--ink);cursor:pointer}
+input{width:5.2em;cursor:text;font-size:16px;font-variant-numeric:tabular-nums}
+button:hover{border-color:var(--acc)}
+button:focus-visible,select:focus-visible,input:focus-visible{outline:2px solid var(--acc);outline-offset:2px}
+button[aria-pressed=true]{background:var(--acc);border-color:var(--acc);color:#fff}
+button:disabled{opacity:.4;cursor:default}
+.sep{flex:1}
+.mapa{position:relative;height:clamp(320px,60vh,600px);border-radius:10px;overflow:hidden;background:var(--pan);touch-action:none;border:1px solid var(--rule)}
+.mapa canvas{position:absolute;inset:0;width:100%;height:100%;cursor:grab}
+.mapa.marcar canvas{cursor:crosshair}
+.lectura{position:absolute;left:10px;bottom:10px;background:color-mix(in srgb,var(--bg) 92%,transparent);border:1px solid var(--rule);border-radius:8px;padding:6px 10px;font-size:13px;line-height:1.45;pointer-events:none;font-variant-numeric:tabular-nums;max-width:calc(100% - 20px)}
+.ley{display:flex;flex-wrap:wrap;gap:6px 14px;font-size:13px;color:var(--mut);margin-top:8px;align-items:center}
+.ley i{display:inline-block;width:12px;height:12px;border-radius:3px;margin-right:5px;vertical-align:-1px}
+.rampa{width:140px;height:10px;border-radius:3px;display:inline-block;vertical-align:middle;margin:0 6px}
+.panel{background:var(--pan);border-radius:10px;padding:16px}
+.fig{position:relative;height:190px}
+.fig svg{position:absolute;inset:0;width:100%;height:100%;overflow:visible}
+svg text{font:13px Inter,sans-serif;fill:var(--mut);paint-order:stroke;stroke:var(--pan);stroke-width:3px}
+table{border-collapse:collapse;width:100%;font-size:14px}
+th,td{padding:5px 6px;border-bottom:1px solid var(--rule);text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums}
+th:first-child,td:first-child{text-align:left}
+th{font-weight:600;color:var(--mut);font-size:13px}
+.scroll{overflow-x:auto}
+tr.sel td{background:color-mix(in srgb,var(--acc) 14%,transparent)}
+#tab tbody tr{cursor:pointer}
+.mat td,.mat th{text-align:center;border:1px solid var(--rule);padding:7px 4px}
+.mat th{background:var(--bg)}
+td small{display:block;font-size:12px;color:var(--mut);font-weight:400}
+.mat td{font-weight:600}
+.nota{font-size:13px;color:var(--mut);margin:8px 0 0}
+.dos{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:24px;align-items:start}
+@media(max-width:800px){.dos{grid-template-columns:minmax(0,1fr)}}
+.recortes{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,380px),1fr));gap:18px}
+.rec{border:1px solid var(--rule);border-radius:10px;padding:12px}
+.rec .par{display:grid;grid-template-columns:1fr 1fr;gap:6px}
+.rec .img{position:relative;aspect-ratio:1;border-radius:6px;overflow:hidden;background:var(--pan)}
+.rec img,.rec canvas{position:absolute;inset:0;width:100%;height:100%}
+.rec canvas{opacity:.5;image-rendering:pixelated;transition:opacity .2s}
+.rec .img span{position:absolute;left:6px;top:6px;background:color-mix(in srgb,var(--bg) 88%,transparent);font-size:12px;padding:1px 6px;border-radius:4px}
+.rec h3{margin:0 0 8px;font:600 16px Inter,sans-serif}
+.tip{position:fixed;pointer-events:none;background:var(--ink);color:var(--bg);font-size:13px;padding:4px 8px;border-radius:6px;display:none;z-index:5}
+#cargando{color:var(--mut)}
+@media(max-width:600px){table{font-size:13px}th,td{padding:5px 3px}.cifras b{font-size:22px}}
+@media(prefers-reduced-motion:reduce){.rec canvas{transition:none}}
+</style>
+</head>
+<body>
+<div class="band"><div class="wrap">
+  <h1 id="titulo">Cuartel 9 · papa: plantas chicas, medianas y grandes a los 70 y 120 días</h1>
+  <p class="sub" id="sub"><span id="cargando">Cargando capas y datos…</span></p>
+  <div class="cifras" id="cifras"></div>
+</div></div>
+
+<div class="band" style="padding-top:0"><div class="wrap mesa">
+  <section>
+    <div class="barra" id="capas" role="group" aria-label="Capa"></div>
+    <div class="barra" id="vuelos" role="group" aria-label="Vuelo"></div>
+    <div class="barra">
+      <label for="modo">Cortes de tamaño</label>
+      <select id="modo"><option value="terc">Terciles de cada vuelo</option><option value="fijo">Cortes del vuelo de 70 días</option><option value="man">Manual</option></select>
+      <span id="cortesTxt" class="nota" style="margin:0"></span>
+      <span id="manual" hidden><input id="m1" inputmode="decimal" aria-label="Corte chica / mediana"> <input id="m2" inputmode="decimal" aria-label="Corte mediana / grande"></span>
+    </div>
+    <div class="barra">
+      <button id="bMarcar" aria-pressed="false">Marcar área</button>
+      <button id="bSec" aria-pressed="true">Sectores</button>
+      <button id="bHue" aria-pressed="false">Huellas</button>
+      <span class="sep"></span>
+      <button id="bAjustar">Ver todo el pivot</button>
+    </div>
+    <div class="mapa" id="mapa"><canvas id="cv"></canvas><div class="lectura" id="lectura">Pasá el mouse sobre el mapa para leer el píxel. Rueda o pellizco = zoom, arrastrar = mover, clic = elegir sector.</div></div>
+    <div class="ley" id="ley"></div>
+  </section>
+  <aside class="panel">
+    <h2 id="selT">Todo el pivot</h2>
+    <p class="sub" id="selS"></p>
+    <div class="fig" id="hist" style="margin-top:10px"></div>
+    <div class="ley"><span><i style="background:var(--v1)"></i>70 DDP</span><span><i style="background:var(--v2)"></i>120 DDP</span><span>líneas punteadas = cortes</span></div>
+    <div class="scroll" style="margin-top:10px"><table id="selTab"></table></div>
+    <h3 style="font:600 15px Inter,sans-serif;margin:16px 0 6px">De qué clase venía cada zona</h3>
+    <div class="scroll"><table class="mat" id="mat"></table></div>
+    <p class="nota" id="matN"></p>
+  </aside>
+</div></div>
+
+<div class="band" style="padding-top:0"><div class="wrap">
+  <h2>Por sector del pivot</h2>
+  <p class="sub">Sectores de 45° desde la torre. Se recalcula con los cortes elegidos arriba. Clic en una fila para seleccionar el sector.</p>
+  <div class="scroll" style="margin-top:10px"><table id="tab"></table></div>
+</div></div>
+
+<div class="band" style="padding-top:0"><div class="wrap">
+  <h2>Recortes de control (20 × 20 m)</h2>
+  <p class="sub">El mismo lugar en los dos vuelos, RGB a 3 cm con la clase de tamaño encima. Pasá el mouse o tocá la foto para ocultar las clases y ver las plantas.</p>
+  <div class="recortes" id="recs" style="margin-top:12px"></div>
+  <p class="nota" id="pie"></p>
+</div></div>
+<div class="tip" id="tip"></div>
+
+<script>
+{
+const $ = id => document.getElementById(id);
+const esc = s => String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const f2 = v => v == null || isNaN(v) ? '—' : (+v).toFixed(2).replace('.', ',');
+const f1 = v => v == null || isNaN(v) ? '—' : (+v).toFixed(1).replace('.', ',');
+const f0 = v => v == null || isNaN(v) ? '—' : Math.round(v) + '';
+const css = n => getComputedStyle(document.documentElement).getPropertyValue(n).trim();
+const CAPAS = [['rgb', 'RGB'], ['ndvi', 'NDVI'], ['tam', 'Tamaño de planta'], ['cambio', 'Cambio 70 → 120']];
+const CL = [[215, 48, 31], [253, 174, 97], [26, 152, 80]], NOMC = ['Chica', 'Mediana', 'Grande'];
+let D, V, rgb = [], d1, d2, d3, N, capa = 'tam', vuelo = 1, sel = 0, rect = null, cortes, cache = {};
+let movido = false, vista = {s: 1, x: 0, y: 0}, verSec = true, verHue = false, marcar = false, cortina = .5;
+const cv = $('cv'), ctx = cv.getContext('2d');
+const dec = q => q ? (q - 1) / 254 * 1.1 - 0.2 : null;
+
+function cargarImg(src){ return new Promise((ok, mal) => { const i = new Image(); i.onload = () => ok(i); i.onerror = () => mal(new Error(src)); i.src = src; }); }
+async function pixeles(src){
+  const b = await (await fetch(src)).blob();
+  const bm = await createImageBitmap(b, {colorSpaceConversion: 'none', premultiplyAlpha: 'none'});
+  const c = new OffscreenCanvas(bm.width, bm.height), x = c.getContext('2d', {willReadFrequently: true});
+  x.drawImage(bm, 0, 0); return x.getImageData(0, 0, bm.width, bm.height).data;
+}
+
+async function iniciar(){
+  try {
+    D = await (await fetch('datos.json')).json(); V = D.vuelos;
+    [d1, d2, d3] = await Promise.all(['datos1.png', 'datos2.png', 'datos3.png'].map(pixeles));
+    N = D.ancho * D.alto; precalcular();
+    rgb = await Promise.all(['rgb1.jpg', 'rgb2.jpg'].map(cargarImg));
+  } catch (e) { $('cargando').textContent = 'No se pudieron cargar los datos del visor (' + e.message + ').'; return; }
+  definirCortes(); botones(); ajustar(); encabezado(); seleccionar(0); recortes();
+  const roMapa = new ResizeObserver(() => { if (!movido) ajustar(); dibujar(); panel(); }); roMapa.observe($('mapa'));
+}
+
+/* ---------- datos por píxel ---------- */
+let S1, S2, SEC, OK;
+function precalcular(){
+  S1 = new Float32Array(N); S2 = new Float32Array(N); SEC = new Uint8Array(N); OK = new Uint8Array(N);
+  const [cx, cy] = D.centro_px;
+  for (let i = 0; i < N; i++) {
+    const x = i % D.ancho + .5, y = (i / D.ancho | 0) + .5, dx = x - cx, dy = y - cy, r = Math.hypot(dx, dy);
+    if (r <= D.r_px && r >= D.r_centro_px) { const az = (Math.atan2(dx, -dy) * 180 / Math.PI + 360) % 360; SEC[i] = Math.floor((az + 22.5) / 45) % 8 + 1; }
+    S1[i] = dec(d2[i * 4]) ?? NaN; S2[i] = dec(d2[i * 4 + 1]) ?? NaN;
+    OK[i] = SEC[i] && d3[i * 4] === 0 && !isNaN(S1[i]) && !isNaN(S2[i]) ? 1 : 0;
+  }
+}
+function definirCortes(){
+  const m = $('modo').value;
+  if (m === 'terc') cortes = D.terciles.map(t => t.slice());
+  else if (m === 'fijo') cortes = [D.terciles[0].slice(), D.terciles[0].slice()];
+  else { const a = parseFloat($('m1').value.replace(',', '.')), b = parseFloat($('m2').value.replace(',', '.')); if (isFinite(a) && isFinite(b) && a < b) cortes = [[a, b], [a, b]]; }
+  $('manual').hidden = m !== 'man';
+  if (m !== 'man') { $('m1').value = f2(cortes[1][0]); $('m2').value = f2(cortes[1][1]); }
+  $('cortesTxt').textContent = m === 'man' ? '' : `70 DDP: ${f2(cortes[0][0])} / ${f2(cortes[0][1])} · 120 DDP: ${f2(cortes[1][0])} / ${f2(cortes[1][1])}`;
+  cache = {};
+}
+const clase = (v, c) => isNaN(v) ? 0 : 1 + (v >= c[0]) + (v >= c[1]);
+
+/* ---------- capas como imágenes ---------- */
+function rampaCol(pal, t){ t = Math.min(Math.max(t, 0), 1) * (pal.length - 1); const i = Math.min(Math.floor(t), pal.length - 2), f = t - i; return pal[i].map((v, k) => v + (pal[i + 1][k] - v) * f); }
+function capaImg(tipo, v){
+  const key = tipo + v; if (cache[key]) return cache[key];
+  const c = document.createElement('canvas'); c.width = D.ancho; c.height = D.alto;
+  const x = c.getContext('2d'), im = x.createImageData(D.ancho, D.alto), p = im.data;
+  const [lo, hi] = D.rango_ndvi, [dlo, dhi] = D.rango_cambio;
+  for (let i = 0; i < N; i++) {
+    let col = null;
+    if (tipo === 'ndvi') { const q = d1[i * 4 + v]; if (q) col = rampaCol(D.paleta, (dec(q) - lo) / (hi - lo)); }
+    else if (OK[i]) {
+      if (tipo === 'tam') col = CL[clase(v ? S2[i] : S1[i], cortes[v]) - 1];
+      else col = rampaCol(D.paleta_cambio, (S2[i] - S1[i] - dlo) / (dhi - dlo));
+    } else if (SEC[i] && verHue && tipo !== 'ndvi') col = d3[i * 4] === 200 ? [60, 60, 60] : [140, 140, 140];
+    if (col) { p[i * 4] = col[0]; p[i * 4 + 1] = col[1]; p[i * 4 + 2] = col[2]; p[i * 4 + 3] = 255; }
+  }
+  x.putImageData(im, 0, 0); return cache[key] = c;
+}
+function fuente(v){ return capa === 'rgb' ? rgb[v] : capaImg(capa, capa === 'cambio' ? 0 : v); }
+
+/* ---------- controles ---------- */
+function botones(){
+  $('capas').innerHTML = CAPAS.map(c => `<button data-c="${c[0]}" aria-pressed="${c[0] === capa}">${c[1]}</button>`).join('');
+  $('capas').onclick = e => { const b = e.target.closest('button'); if (!b) return; capa = b.dataset.c; for (const x of $('capas').children) x.setAttribute('aria-pressed', x === b); estadoVuelos(); leyenda(); dibujar(); };
+  $('vuelos').innerHTML = [[0, V[0]], [1, V[1]], [2, 'Comparar deslizando']].map(c => `<button data-v="${c[0]}" aria-pressed="${c[0] === vuelo}">${esc(c[1])}</button>`).join('');
+  $('vuelos').onclick = e => { const b = e.target.closest('button'); if (!b || b.disabled) return; vuelo = +b.dataset.v; for (const x of $('vuelos').children) x.setAttribute('aria-pressed', x === b); dibujar(); };
+  const tog = (id, f) => $(id).onclick = () => { const v = f(); $(id).setAttribute('aria-pressed', v); dibujar(); };
+  tog('bSec', () => verSec = !verSec); tog('bHue', () => { verHue = !verHue; cache = {}; return verHue; });
+  tog('bMarcar', () => { marcar = !marcar; $('mapa').classList.toggle('marcar', marcar); return marcar; });
+  $('bAjustar').onclick = () => { movido = false; ajustar(); dibujar(); };
+  $('modo').onchange = () => { definirCortes(); refrescar(); };
+  for (const id of ['m1', 'm2']) $(id).onchange = () => { definirCortes(); refrescar(); };
+  estadoVuelos(); leyenda(); eventosMapa();
+}
+function refrescar(){ leyenda(); dibujar(); panel(); tabla(); encabezado(); pintarRecortes(); }
+function estadoVuelos(){ for (const b of $('vuelos').children) b.disabled = capa === 'cambio'; }
+function rampa(p){ return 'linear-gradient(90deg,' + p.map(c => `rgb(${c})`).join(',') + ')'; }
+function leyenda(){
+  const v = vuelo === 2 ? 1 : vuelo, c = cortes[v];
+  const L = {
+    rgb: '<span>Ortomosaico RGB a 25 cm. El vuelo de 120 días está corrido para calzar con el de 70 (ver pie).</span>',
+    ndvi: `<span>NDVI ${f1(D.rango_ndvi[0])}<span class="rampa" style="background:${rampa(D.paleta)}"></span>${f1(D.rango_ndvi[1])} · celda de ${Math.round(D.px_m * 100)} cm, incluye suelo entre surcos</span>`,
+    tam: `<span><i style="background:var(--c1)"></i>Chica &lt; ${f2(c[0])}</span><span><i style="background:var(--c2)"></i>Mediana ${f2(c[0])}–${f2(c[1])}</span><span><i style="background:var(--c3)"></i>Grande ≥ ${f2(c[1])}</span><span>NDVI medio en ${f1(D.ventana_m)} m${vuelo === 2 ? ' · cortes del vuelo de 120 días a la derecha' : ''}</span>`,
+    cambio: `<span>Bajó ${f2(D.rango_cambio[0])}<span class="rampa" style="background:${rampa(D.paleta_cambio)}"></span>+${f2(D.rango_cambio[1])} subió · NDVI de tamaño a 120 menos a 70 días</span>`
+  };
+  $('ley').innerHTML = L[capa] + (verHue && capa !== 'rgb' && capa !== 'ndvi' ? '<span><i style="background:#3c3c3c"></i>Huella de rueda o tractor</span><span><i style="background:#8c8c8c"></i>Sin cultivo</span>' : '');
+}
+
+/* ---------- mapa ---------- */
+function tam(){ const r = cv.getBoundingClientRect(), k = devicePixelRatio || 1; cv.width = r.width * k; cv.height = r.height * k; return {w: r.width, h: r.height, k}; }
+function ajustar(){ const r = cv.getBoundingClientRect(); const s = Math.min(r.width / D.ancho, r.height / D.alto) * .98; vista = {s, x: (r.width - D.ancho * s) / 2, y: (r.height - D.alto * s) / 2}; }
+const aImg = (px, py) => [(px - vista.x) / vista.s, (py - vista.y) / vista.s];
+function pintar(v){
+  const src = fuente(v);
+  if (capa !== 'rgb') { ctx.globalAlpha = .35; ctx.drawImage(rgb[v], 0, 0, D.ancho, D.alto); ctx.globalAlpha = 1; }
+  ctx.drawImage(src, 0, 0, D.ancho, D.alto);
+}
+function dibujar(){
+  if (!D) return;
+  const {w, h, k} = tam();
+  ctx.setTransform(k, 0, 0, k, 0, 0); ctx.clearRect(0, 0, w, h);
+  ctx.save(); ctx.translate(vista.x, vista.y); ctx.scale(vista.s, vista.s);
+  ctx.imageSmoothingEnabled = capa === 'rgb' || vista.s < 1.5;
+  const comp = vuelo === 2 && capa !== 'cambio';
+  pintar(comp ? 0 : vuelo === 2 ? 1 : vuelo);
+  if (comp) { ctx.save(); ctx.beginPath(); ctx.rect((w * cortina - vista.x) / vista.s, -1e5, 2e5, 2e5); ctx.clip(); pintar(1); ctx.restore(); }
+  const lw = 1 / vista.s, [cx, cy] = D.centro_px;
+  if (verSec) {
+    ctx.strokeStyle = 'rgba(17,17,17,.75)'; ctx.lineWidth = 1.5 * lw;
+    ctx.beginPath(); ctx.arc(cx, cy, D.r_px, 0, 7); ctx.stroke(); ctx.beginPath(); ctx.arc(cx, cy, D.r_centro_px, 0, 7); ctx.stroke();
+    for (let j = 0; j < 8; j++) { const a = (j * 45 - 22.5) * Math.PI / 180; ctx.beginPath(); ctx.moveTo(cx + Math.sin(a) * D.r_centro_px, cy - Math.cos(a) * D.r_centro_px); ctx.lineTo(cx + Math.sin(a) * D.r_px, cy - Math.cos(a) * D.r_px); ctx.stroke(); }
+  }
+  if (typeof sel === 'number' && sel) {
+    const a0 = (sel - 1) * 45 - 22.5, a1 = a0 + 45, R = D.r_px, r0 = D.r_centro_px, A = d => (d - 90) * Math.PI / 180;
+    ctx.strokeStyle = '#ffe600'; ctx.lineWidth = 3 * lw; ctx.beginPath(); ctx.arc(cx, cy, R, A(a0), A(a1)); ctx.arc(cx, cy, r0, A(a1), A(a0), true); ctx.closePath(); ctx.stroke();
+  }
+  if (rect) { ctx.lineWidth = 2 * lw; ctx.strokeStyle = '#ffe600'; ctx.setLineDash([6 * lw, 4 * lw]); ctx.strokeRect(rect[0], rect[1], rect[2] - rect[0], rect[3] - rect[1]); ctx.setLineDash([]); }
+  ctx.restore();
+  if (verSec) D.sectores.forEach((nm, j) => {
+    const a = j * 45 * Math.PI / 180, rr = D.r_px * .82, X = (cx + Math.sin(a) * rr) * vista.s + vista.x, Y = (cy - Math.cos(a) * rr) * vista.s + vista.y;
+    ctx.fillStyle = j + 1 === sel ? '#ffe600' : '#fff'; ctx.strokeStyle = '#111'; ctx.lineWidth = 1; ctx.beginPath(); ctx.arc(X, Y, 15, 0, 7); ctx.fill(); ctx.stroke();
+    ctx.fillStyle = '#111'; ctx.font = '700 13px Inter,sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText(nm, X, Y + 1);
+  });
+  if (comp) {
+    const X = w * cortina; ctx.fillStyle = '#fff'; ctx.fillRect(X - 1.5, 0, 3, h);
+    ctx.beginPath(); ctx.arc(X, h / 2, 16, 0, 7); ctx.fill(); ctx.strokeStyle = '#111'; ctx.lineWidth = 1; ctx.stroke();
+    ctx.fillStyle = '#111'; ctx.font = '700 14px Inter,sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText('↔', X, h / 2 + 1);
+    ctx.font = '600 13px Inter,sans-serif'; const et = (t, x, al) => { ctx.textAlign = al; const m = ctx.measureText(t).width; ctx.fillStyle = 'rgba(255,255,255,.9)'; ctx.fillRect(al === 'right' ? x - m - 8 : x - 4, 8, m + 12, 22); ctx.fillStyle = '#111'; ctx.fillText(t, al === 'right' ? x - 2 : x + 2, 19); };
+    et(V[0], X - 10, 'right'); et(V[1], X + 10, 'left');
+  }
+}
+function leer(ix, iy){
+  if (ix < 0 || iy < 0 || ix >= D.ancho || iy >= D.alto) return null;
+  const i = Math.floor(iy) * D.ancho + Math.floor(ix);
+  return {i, n1: dec(d1[i * 4]), n2: dec(d1[i * 4 + 1]), c1: d1[i * 4 + 2] / 2.5, c2: d2[i * 4 + 2] / 2.5, s1: S1[i], s2: S2[i], sec: SEC[i], ok: OK[i], fl: d3[i * 4]};
+}
+function eventosMapa(){
+  const P = new Map(); let arr = null, ini = null, movio = false, arrCort = false;
+  cv.addEventListener('wheel', e => { e.preventDefault(); zoom(e.offsetX, e.offsetY, e.deltaY < 0 ? 1.25 : 0.8); }, {passive: false});
+  cv.addEventListener('pointerdown', e => { cv.setPointerCapture(e.pointerId); P.set(e.pointerId, [e.offsetX, e.offsetY]); movio = false;
+    const w = cv.getBoundingClientRect().width;
+    if (vuelo === 2 && capa !== 'cambio' && Math.abs(e.offsetX - w * cortina) < 22 && P.size === 1) arrCort = true;
+    else if (marcar && P.size === 1) { const [x, y] = aImg(e.offsetX, e.offsetY); ini = [x, y]; rect = [x, y, x, y]; } else arr = [e.offsetX, e.offsetY]; });
+  cv.addEventListener('pointermove', e => {
+    const prev = P.get(e.pointerId);
+    if (prev) {
+      if (Math.hypot(e.offsetX - prev[0], e.offsetY - prev[1]) > 2) movio = true;
+      if (arrCort) { cortina = Math.min(Math.max(e.offsetX / cv.getBoundingClientRect().width, .02), .98); dibujar(); }
+      else if (P.size === 2) { const o = [...P.values()].find(v => v !== prev); const a = Math.hypot(prev[0] - o[0], prev[1] - o[1]), b = Math.hypot(e.offsetX - o[0], e.offsetY - o[1]); if (a > 0) zoom((e.offsetX + o[0]) / 2, (e.offsetY + o[1]) / 2, b / a); }
+      else if (ini) { const [x, y] = aImg(e.offsetX, e.offsetY); rect = [Math.min(ini[0], x), Math.min(ini[1], y), Math.max(ini[0], x), Math.max(ini[1], y)]; dibujar(); }
+      else if (arr) { movido = true; vista.x += e.offsetX - arr[0]; vista.y += e.offsetY - arr[1]; arr = [e.offsetX, e.offsetY]; dibujar(); }
+      P.set(e.pointerId, [e.offsetX, e.offsetY]);
+    }
+    lectura(e.offsetX, e.offsetY);
+  });
+  const fin = e => {
+    P.delete(e.pointerId);
+    if (arrCort) arrCort = false;
+    else if (ini) { ini = null; if (rect && (rect[2] - rect[0]) * (rect[3] - rect[1]) > 16) seleccionar('area'); else { rect = null; dibujar(); } }
+    else if (!movio && arr) { const v = leer(...aImg(e.offsetX, e.offsetY)); rect = null; seleccionar(v && v.sec ? (v.sec === sel ? 0 : v.sec) : 0); }
+    arr = null;
+  };
+  cv.addEventListener('pointerup', fin); cv.addEventListener('pointercancel', fin);
+  cv.addEventListener('pointerleave', () => $('lectura').textContent = 'Pasá el mouse sobre el mapa para leer el píxel.');
+}
+function zoom(px, py, f){ movido = true; const s = Math.min(Math.max(vista.s * f, .1), 40); f = s / vista.s; vista.x = px - (px - vista.x) * f; vista.y = py - (py - vista.y) * f; vista.s = s; dibujar(); }
+function lectura(px, py){
+  const [ix, iy] = aImg(px, py), v = leer(ix, iy);
+  if (!v || v.n1 == null) { $('lectura').textContent = 'Sin dato'; return; }
+  const E = D.xmin + ix * D.px_m, Nn = D.ymax - iy * D.px_m;
+  let t = `<b>${v.sec ? 'Sector ' + D.sectores[v.sec - 1] : 'Fuera del área útil'}</b> · E ${E.toFixed(1)} N ${Nn.toFixed(1)}<br>NDVI ${f2(v.n1)} → ${f2(v.n2)} · cobertura ${f0(v.c1)} → ${f0(v.c2)} %`;
+  if (v.ok) t += `<br>Tamaño ${f2(v.s1)} <b>${NOMC[clase(v.s1, cortes[0]) - 1]}</b> → ${f2(v.s2)} <b>${NOMC[clase(v.s2, cortes[1]) - 1]}</b> · Δ ${v.s2 >= v.s1 ? '+' : ''}${f2(v.s2 - v.s1)}`;
+  else if (v.sec) t += `<br>${v.fl === 200 ? 'Huella de rueda o tractor' : 'Sin cultivo'}: fuera del análisis`;
+  $('lectura').innerHTML = t;
+}
+
+/* ---------- estadística de una selección ---------- */
+function estad(filtro){
+  const B = D.bins, nb = B.length - 1, h = [new Array(nb).fill(0), new Array(nb).fill(0)];
+  const m = Array.from({length: 3}, () => [0, 0, 0]); let n = 0, tot = 0, n1 = 0, n2 = 0, c1 = 0, c2 = 0, sd = 0;
+  const bin = v => Math.min(nb - 1, Math.max(0, Math.floor((v - B[0]) / (B[nb] - B[0]) * nb)));
+  for (let i = 0; i < N; i++) {
+    if (!SEC[i] || !filtro(i)) continue; tot++;
+    if (!OK[i]) continue; n++;
+    const a = S1[i], b = S2[i]; h[0][bin(a)]++; h[1][bin(b)]++;
+    m[clase(a, cortes[0]) - 1][clase(b, cortes[1]) - 1]++;
+    n1 += dec(d1[i * 4]); n2 += dec(d1[i * 4 + 1]); c1 += d1[i * 4 + 2]; c2 += d2[i * 4 + 2]; sd += b - a;
+  }
+  const ha = D.px_m ** 2 / 1e4;
+  return {n, tot, h, m, ha, ndvi: [n1 / n, n2 / n], cob: [c1 / n / 2.5, c2 / n / 2.5], delta: sd / n,
+    cls: [0, 1].map(v => [0, 1, 2].map(k => v ? m[0][k] + m[1][k] + m[2][k] : m[k][0] + m[k][1] + m[k][2]))};
+}
+function filtroSel(){
+  if (sel === 'area' && rect) { const [x0, y0, x1, y1] = rect; return i => { const x = i % D.ancho, y = i / D.ancho | 0; return x >= x0 && x < x1 && y >= y0 && y < y1; }; }
+  if (sel) return i => SEC[i] === sel;
+  return () => true;
+}
+
+/* ---------- encabezado ---------- */
+let TOT;
+function encabezado(){
+  TOT = estad(() => true); const T = TOT;
+  let a = 0, b = 0; for (let i = 0; i < N; i++) if (OK[i]) { if (S1[i] < D.terciles[0][0]) a++; if (S2[i] < D.terciles[0][0]) b++; } T.fijo = [a / T.n, b / T.n];
+  const sigue = T.m[0][0] / T.cls[0][0] * 100;
+  $('titulo').textContent = `De 70 a 120 días el pivot subió de NDVI ${f2(T.ndvi[0])} a ${f2(T.ndvi[1])}, pero solo ${f0(sigue)} % de las zonas chicas siguió siendo chica`;
+  $('sub').textContent = `${D.lote} · vuelos a ${V[0]} y ${V[1]} · ${f1(T.n * T.ha)} ha analizadas de ${f1(T.tot * T.ha)} ha útiles · grilla de ${Math.round(D.px_m * 100)} cm, tamaño medido en ${f1(D.ventana_m)} m`;
+  const cif = [[f1(T.tot * T.ha) + ' ha', 'área útil del pivot'], [`${f2(T.ndvi[0])} → ${f2(T.ndvi[1])}`, 'NDVI medio 70 → 120 días'], [`${f0(T.cob[0])} → ${f0(T.cob[1])} %`, 'cobertura verde (NDVI > 0,5)'],
+    [f0(T.fijo[0] * 100) + ' → ' + f0(T.fijo[1] * 100) + ' %', `superficie chica medida con el corte de 70 días (< ${f2(D.terciles[0][0])})`], [f0(sigue) + ' %', 'de lo chico a 70 días sigue chico'], [f1((T.tot - T.n) * T.ha) + ' ha', 'huellas y caminos excluidos']];
+  $('cifras').innerHTML = cif.map(c => `<div><b>${esc(c[0])}</b><span>${esc(c[1])}</span></div>`).join('');
+}
+
+/* ---------- panel ---------- */
+function seleccionar(s){ sel = s; if (s !== 'area') rect = null; panel(); dibujar(); tabla(); }
+function histSVG(box, hs, opts = {}){
+  const W = box.clientWidth, H = box.clientHeight, m = {l: 8, r: 8, t: 12, b: 22};
+  const B = D.bins, n = B.length - 1, lo = .5, hi = B[n];
+  const sm = hs.map(h => h.reduce((a, b) => a + b, 0) || 1), fr = hs.map((h, j) => h.map(v => v / sm[j]));
+  const mx = Math.max(...fr.flat(), 1e-9), X = v => m.l + (v - lo) / (hi - lo) * (W - m.l - m.r), Y = v => H - m.b - v / mx * (H - m.t - m.b);
+  const col = [css('--v1'), css('--v2')];
+  let g = `<line x1="${m.l}" x2="${W - m.r}" y1="${H - m.b}" y2="${H - m.b}" stroke="var(--rule)"/>`;
+  fr.forEach((f, j) => {
+    const pts = f.map((v, i) => [(B[i] + B[i + 1]) / 2, v]).filter(q => q[0] >= lo).map(q => `${X(q[0]).toFixed(1)},${Y(q[1]).toFixed(1)}`).join(' ');
+    g += `<polygon points="${X(lo)},${H - m.b} ${pts} ${X(B[n])},${H - m.b}" fill="${col[j]}" fill-opacity=".12"/><polyline points="${pts}" fill="none" stroke="${col[j]}" stroke-width="2"/>`;
+    if (opts.cortes) for (const c of opts.cortes[j]) g += `<line x1="${X(c)}" x2="${X(c)}" y1="${m.t}" y2="${H - m.b}" stroke="${col[j]}" stroke-dasharray="3 3"/>`;
+  });
+  const tk = W < 300 ? [.6, .7, .8, .9] : [.5, .6, .7, .8, .9];
+  g += tk.map(t => `<text x="${X(t)}" y="${H - 5}" text-anchor="middle">${f1(t)}</text>`).join('');
+  box.innerHTML = `<svg role="img" aria-label="Distribución del NDVI de tamaño en los dos vuelos">${g}</svg>`;
+}
+const celda = v => Array.isArray(v) ? `${esc(v[0])}<small>${esc(v[1])}</small>` : esc(v);
+function filas(rows){ return '<thead><tr><th></th><th>' + esc(V[0]) + '</th><th>' + esc(V[1]) + '</th></tr></thead><tbody>' + rows.map(r => `<tr><td>${esc(r[0])}</td><td>${celda(r[1])}</td><td>${celda(r[2])}</td></tr>`).join('') + '</tbody>'; }
+function panel(){
+  if (!D) return;
+  const E = estad(filtroSel());
+  $('selT').textContent = sel === 'area' ? 'Área marcada' : sel ? `Sector ${D.sectores[sel - 1]}` : 'Todo el pivot';
+  $('selS').textContent = sel === 'area' ? `${f1((rect[2] - rect[0]) * D.px_m)} × ${f1((rect[3] - rect[1]) * D.px_m)} m · ${f1(E.n * E.ha * 1e4)} m² analizados.` : `${f2(E.n * E.ha)} ha analizadas de ${f2(E.tot * E.ha)} ha. Distribución del NDVI de tamaño (${f1(D.ventana_m)} m).`;
+  if (!E.n) { $('hist').innerHTML = ''; $('selTab').innerHTML = ''; $('mat').innerHTML = ''; $('matN').textContent = 'Sin cultivo analizable en la selección.'; return; }
+  histSVG($('hist'), E.h, {cortes});
+  const pc = (v, k) => [f0(100 * E.cls[v][k] / E.n) + ' %', f1(E.cls[v][k] * E.ha * (sel === 'area' ? 1e4 : 1)) + (sel === 'area' ? ' m²' : ' ha')];
+  $('selTab').innerHTML = filas([['NDVI medio', f2(E.ndvi[0]), f2(E.ndvi[1])], ['Cobertura verde', f0(E.cob[0]) + ' %', f0(E.cob[1]) + ' %'],
+    ...NOMC.map((nm, k) => [nm, pc(0, k), pc(1, k)])]);
+  const mx = Math.max(...E.m.flat()), cel = (v) => { const t = v / mx; return `style="background:color-mix(in srgb,var(--acc) ${Math.round(t * 55)}%,transparent);color:${t > .6 ? '#fff' : 'inherit'}"`; };
+  $('mat').innerHTML = `<thead><tr><th>70 ↓ 120 →</th>${NOMC.map(n => `<th>${n}</th>`).join('')}</tr></thead><tbody>` +
+    E.m.map((r, i) => `<tr><th>${NOMC[i]}</th>${r.map(v => `<td ${cel(v)}>${f0(100 * v / E.n)} %</td>`).join('')}</tr>`).join('') + '</tbody>';
+  const mej = E.m[0][1] + E.m[0][2] + E.m[1][2], emp = E.m[2][0] + E.m[2][1] + E.m[1][0], igual = E.m[0][0] + E.m[1][1] + E.m[2][2];
+  $('matN').textContent = `Porcentaje de la superficie analizada. Se mantuvo en su clase ${f0(100 * igual / E.n)} %, subió ${f0(100 * mej / E.n)} %, bajó ${f0(100 * emp / E.n)} %. Δ NDVI de tamaño medio ${E.delta >= 0 ? '+' : ''}${f2(E.delta)}.${$('modo').value === 'terc' ? ' Con terciles, cada clase es un tercio de cada vuelo: la matriz dice quién cambió de lugar en el ranking.' : ''}`;
+}
+
+/* ---------- tabla por sector ---------- */
+function tabla(){
+  const R = D.sectores.map((nm, j) => ({nm, s: j + 1, e: estad(i => SEC[i] === j + 1)}));
+  const C = [['Sector', r => r.nm], ['ha', r => f1(r.e.tot * r.e.ha)], ['NDVI 70', r => f2(r.e.ndvi[0])], ['NDVI 120', r => f2(r.e.ndvi[1])], ['Δ tamaño', r => (r.e.delta >= 0 ? '+' : '') + f2(r.e.delta)],
+    ['Chica 70', r => f0(100 * r.e.cls[0][0] / r.e.n) + ' %'], ['Chica 120', r => f0(100 * r.e.cls[1][0] / r.e.n) + ' %'], ['Grande 120', r => f0(100 * r.e.cls[1][2] / r.e.n) + ' %'],
+    ['Chica que sigue chica', r => f0(100 * r.e.m[0][0] / r.e.cls[0][0]) + ' %'], ['Excluido', r => f1((r.e.tot - r.e.n) * r.e.ha) + ' ha']];
+  $('tab').innerHTML = `<thead><tr>${C.map(c => `<th>${c[0]}</th>`).join('')}</tr></thead><tbody>` + R.map(r => `<tr data-s="${r.s}" class="${r.s === sel ? 'sel' : ''}">${C.map(c => `<td>${esc(c[1](r))}</td>`).join('')}</tr>`).join('') + '</tbody>';
+  $('tab').onclick = e => { const tr = e.target.closest('tbody tr'); if (tr) seleccionar(+tr.dataset.s === sel ? 0 : +tr.dataset.s); };
+}
+
+/* ---------- recortes ---------- */
+function recortes(){
+  $('recs').innerHTML = D.recortes.map((r, i) => `<div class="rec"><h3>${esc(r.nombre)}</h3><div class="par">${[0, 1].map(v =>
+    `<div class="img"><img src="recorte_${i + 1}_v${v + 1}.jpg" alt="RGB 20 por 20 m a ${esc(V[v])}" loading="lazy"><canvas width="${r.lado}" height="${r.lado}" data-i="${i}" data-v="${v}"></canvas><span>${esc(V[v])}</span></div>`).join('')}</div>
+    <p class="nota">NDVI de tamaño ${f2(r.ndvi[0])} → ${f2(r.ndvi[1])} · cobertura ${f0(r.cov[0])} → ${f0(r.cov[1])} % · E ${r.E.toFixed(0)} N ${r.N.toFixed(0)}</p></div>`).join('');
+  for (const el of $('recs').querySelectorAll('.par')) { const cs = el.querySelectorAll('canvas'); const set = o => cs.forEach(c => c.style.opacity = o);
+    el.onpointerenter = () => set(0); el.onpointerleave = () => set(''); el.onclick = () => set(cs[0].style.opacity === '0' ? '' : 0); }
+  pintarRecortes();
+  $('pie').textContent = `Fuentes: ${D.fuentes.ndvi}, ${D.fuentes.rgb} · ${D.crs} · el vuelo de 120 días se corrió ${f2(D.corrimiento_v2_m[0])} m al este y ${f2(D.corrimiento_v2_m[1])} m al norte para calzar con el de 70 (medido en 9 puntos del lote) · ` +
+    `se excluyen la platea de la torre, el borde de ${f0(D.r_px * D.px_m)} m en adelante, huellas de rueda y tractor detectadas como líneas finas y largas, y celdas sin cultivo · generado ${D.generado}.`;
+}
+function pintarRecortes(){
+  for (const c of $('recs').querySelectorAll('canvas')) {
+    const r = D.recortes[+c.dataset.i], v = +c.dataset.v, x = c.getContext('2d'), im = x.createImageData(r.lado, r.lado);
+    for (let y = 0; y < r.lado; y++) for (let k = 0; k < r.lado; k++) {
+      const i = (r.fila + y) * D.ancho + r.col + k, o = (y * r.lado + k) * 4; if (!OK[i]) continue;
+      const col = CL[clase(v ? S2[i] : S1[i], cortes[v]) - 1]; im.data[o] = col[0]; im.data[o + 1] = col[1]; im.data[o + 2] = col[2]; im.data[o + 3] = 255;
+    }
+    x.putImageData(im, 0, 0);
+  }
+}
+
+iniciar();
+}
+</script>
+</body>
+</html>

@@ -219,6 +219,42 @@ def cuarteles_automaticos(veg: np.ndarray, valido: np.ndarray, grilla, n: int,
     return g, diag
 
 
+def cuarteles_por_bloques(veg: np.ndarray, valido: np.ndarray, grilla, cfg: dict) -> tuple[gpd.GeoDataFrame, dict]:
+    """Cuarteles = bloques de plantación separados por callejones, sin suponer callejones paralelos.
+
+    Para frutales en marco abierto (nogal): en una grilla gruesa se cierran los huecos entre hileras
+    (cierre < ancho de callejón) y cada mancha grande que queda es un cuartel. Numeración oeste → este.
+    """
+    px = grilla.px
+    f = max(1, int(round(cfg["resolucion_m"] / px)))
+    res = f * px
+    dens = _bloques(veg.astype("float32"), f)
+    val = _bloques(valido.astype("float32"), f) > 0.5
+    m = (dens >= cfg["densidad_min"]) & val
+    r_ce = int(round(cfg["cierre_m"] / res))
+    if r_ce > 0:
+        m = ndi.binary_closing(np.pad(m, r_ce), disk(r_ce))[r_ce:-r_ce, r_ce:-r_ce]
+    r_ap = int(round(cfg["apertura_m"] / res))
+    if r_ap > 0:
+        m = ndi.binary_opening(m, disk(r_ap))
+    lab, nl = ndi.label(m)
+    t_grueso = Affine(grilla.transform.a * f, 0, grilla.transform.c, 0, grilla.transform.e * f, grilla.transform.f)
+    geoms = []
+    for k in range(1, nl + 1):
+        mk = ndi.binary_fill_holes(lab == k)
+        if mk.sum() * res * res / 1e4 < cfg["superficie_min_ha"]:
+            continue
+        polis = [shape(gj) for gj, v in features.shapes(mk.astype("uint8"), mask=mk, transform=t_grueso) if v == 1]
+        geoms.append(max(polis, key=lambda p: p.area).simplify(cfg["simplificar_m"]))
+    if not geoms:
+        raise RuntimeError("No se encontraron bloques de plantación: dibujá cuarteles.gpkg en QGIS.")
+    g = gpd.GeoDataFrame(geometry=geoms, crs=grilla.crs)
+    g = g.iloc[np.argsort([p.centroid.x for p in g.geometry])].reset_index(drop=True)
+    g["cuartel"] = np.arange(1, len(g) + 1)
+    g["origen"] = "automatico"
+    return g[["cuartel", "origen", "geometry"]], dict(n_bloques=len(g))
+
+
 # -------------------------------------------------------------- estadísticas
 def resumen_ndvi(v: np.ndarray, prefijo: str) -> dict:
     v = v[np.isfinite(v)]
