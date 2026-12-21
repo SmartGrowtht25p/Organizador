@@ -9,7 +9,7 @@ Para el Claude Code que sigue con esto. Leé primero `CLAUDE.md` (incluye la for
 |---|---|
 | Repo | `github.com/SmartGrowtht25p/Organizador`, carpeta `ID_Mapeos/` |
 | Copia local en la PC | `C:\Users\Charly Motta\Documents\Organizador\ID_Mapeos` (con `.venv`) |
-| Rama de trabajo | `claude/zealous-bell-s4c8x0` (**3 commits sin mergear a `main`**: papa, nogal y método nuevo de nogal) |
+| Rama de trabajo | `claude/zealous-bell-s4c8x0` (**sin mergear a `main`**: papa, nogal, método nuevo de nogal, arreglo del punto sin tipo y estos traspasos) |
 | Ortomosaicos (no van a git) | `D:\Mapas\Presidente` (nogal), `D:\Mapas\Simplot` (papa), carpeta de Drive `Nere\3. Viñedos\...` (vid) |
 
 ## Estado por cliente
@@ -40,17 +40,20 @@ Cada cliente tiene su `proyectos/<cliente>/ESTADO.md`: `presidente` (nogal), `si
   `scripts/evaluar_nogal.py` mide ese acierto.
 - Comando en `proyectos/presidente/altamira_alta/vuelos/2026-01-27_mavic3m/notas.md`.
 
-## Sin commitear en la PC (revisar con `git status` antes que nada)
+## Estado de la PC (revisado el 21/12/2026)
 
-- **Arreglo del error del punto de corrección sin tipo** en el código de nogal (`TypeError: sequence item 0: expected str instance, float found`). Está hecho en la PC, sin commitear.
-- Posiblemente las correcciones y cuarteles editados en QGIS (`correcciones.gpkg`, `limites/cuarteles.gpkg` de Altamira Alta).
+- El arreglo del punto de corrección sin tipo ya está commiteado en la rama (`c5008c3`). No queda nada sin commitear.
+- `correcciones.gpkg` y `limites/cuarteles.gpkg` de Altamira Alta **no tenían ediciones nuevas**: siguen como en `0ed8eee`.
+  El punto sin tipo (E 481276, N 6259870) sigue ahí; con el arreglo, el proceso lo avisa y lo ignora en vez de cortar.
+- Superposiciones medidas hoy en `cuarteles.gpkg`: 8–9 **1.153 m²**, 9–10 **322 m²**, 8–10 137 m², 6–8 26 m², 6–7 5 m². (1–2 y 2–5 ya no aparecen.)
+- `sgmapeos` no está instalado en el `.venv`: los scripts lo encuentran solos (agregan `src/` al path). Para importarlo a mano: `PYTHONPATH=src`.
 - Copia del visor viejo de nogal en `D:\Mapas\Presidente\visor_nogal` (fuera del repo, está bien así).
 
 ## Pendiente, en orden
 
-1. En la PC: `git status`, commitear el arreglo de arriba en la rama `claude/zealous-bell-s4c8x0` y pushear.
+1. ~~Commitear el arreglo del punto sin tipo~~ (hecho, `c5008c3`).
 2. Nogal: en `revision_qgis.qgz`, asignar tipo al punto sin tipo (E 481276, N 6259870, "agregar árbol") o borrarlo, y corregir
-   con enganche la superposición de los **cuarteles 8 y 9 (1.153 m²)**, más las chicas entre 6, 7, 8 y 10 (y 1–2, 2–5).
+   con enganche la superposición de los **cuarteles 8 y 9 (1.153 m²)** y **9–10 (322 m²)**, más las chicas entre 6, 7, 8 y 10.
 3. Volver a correr `procesar_nogal.py` completo (con QGIS cerrado), regenerar el visor de nogal y commitear las salidas.
 4. Revisar los **22 árboles nuevos del cuartel 1** (`origen = marco` en `arboles.gpkg`) y terminar la revisión del cuartel 2.
 5. Nogal, el 19 % que falta en el cuartel 1: faltas en cabeceras, hilera de borde no detectada, replantes de menos de 0,3 m.

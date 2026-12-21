@@ -19,10 +19,9 @@
 - Acierto en el cuartel 1: **81 %** contra la revisión manual (antes, 4 %). Se mide con `scripts/evaluar_nogal.py`.
 
 ## Pendiente, en orden
-1. En la PC está **sin commitear** el arreglo del error del punto de corrección sin tipo
-   (`TypeError: sequence item 0: expected str instance, float found`). Commitearlo.
+1. ~~Commitear el arreglo del punto de corrección sin tipo~~ (hecho el 21/12, `c5008c3`; ahora el punto se avisa y se ignora).
 2. En QGIS: asignar tipo al punto sin tipo (E 481276, N 6259870, va como "agregar árbol") o borrarlo.
-   Corregir con enganche la superposición de los cuarteles **8 y 9 (1.153 m²)** y las chicas entre 6, 7, 8 y 10 (también 1–2 y 2–5, ~60–70 m²).
+   Corregir con enganche la superposición de los cuarteles **8 y 9 (1.153 m²)** y **9 y 10 (322 m²)**, y las chicas 8–10 (137), 6–8 (26), 6–7 (5). Medido el 21/12; 1–2 y 2–5 ya no se superponen.
 3. Volver a correr completo con QGIS cerrado (el comando está en el `notas.md` del vuelo), regenerar el visor (`exportar_visor_nogal.py`) y commitear las salidas.
 4. Revisar los **22 árboles nuevos del cuartel 1** (`origen = marco` en `arboles.gpkg`) y terminar la revisión del cuartel 2.
 5. El 19 % que falta en el cuartel 1: faltas en cabeceras, la hilera de borde que no se detecta y replantes de menos de 0,3 m.
