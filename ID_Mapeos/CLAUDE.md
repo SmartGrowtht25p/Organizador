@@ -44,3 +44,24 @@ proyecto > finca > cultivo).
   `03_analisis/` la tabla (CSV) de la que sale cada mapa/cifra.
 - Idioma: código y comentarios en español está bien; nombres de
   variables/funciones en español sin acentos.
+
+## Forma de trabajo: un chat por cliente + un chat general
+
+El historial de los chats no se guarda entre sesiones ni entre cuentas: **la memoria del trabajo vive en
+archivos del repo**. Por eso:
+
+- **Al arrancar cualquier chat:** `git pull` y leer `TRASPASO.md` (estado general y pendientes).
+- **Chat de un cliente:** trabajar solo dentro de `proyectos/<cliente>/`. Leer primero
+  `proyectos/<cliente>/ESTADO.md` y los `notas.md` de sus vuelos.
+- **Chat general:** cambios en `src/sgmapeos/`, `scripts/`, `config/`, `plantillas/` y `metodos/`.
+  Ese código lo usan todos los clientes: si un chat de cliente necesita cambiarlo, avisar a Charly
+  antes y anotarlo en `TRASPASO.md` (qué cambió y qué clientes afecta).
+- **Antes de cerrar cada sesión (obligatorio):**
+  1. Actualizar el `ESTADO.md` del cliente (qué se hizo, qué quedó pendiente, decisiones tomadas y por qué)
+     y el `notas.md` del vuelo (datos, comandos usados, rarezas de ese vuelo).
+  2. Si cambió algo general, actualizar `TRASPASO.md`.
+  3. Commitear y pushear. No dejar trabajo sin commitear.
+- **Visores publicados como artifact:** anotar el link en el `ESTADO.md` del cliente.
+- **Cliente nuevo:** crear `proyectos/<cliente>/` con `scripts/nuevo_vuelo.sh` y un `ESTADO.md` con el mismo formato.
+- **Cómo explicarle a Charly:** en castellano rioplatense, claro, sin jerga de programación. Primero el
+  resultado en números, después cómo se hizo, y al final lo que tiene que revisar o decidir él.
