@@ -9,7 +9,7 @@ Para el Claude Code que sigue con esto. Leé primero `CLAUDE.md` (incluye la for
 |---|---|
 | Repo | `github.com/SmartGrowtht25p/Organizador`, carpeta `ID_Mapeos/` |
 | Copia local en la PC | `C:\Users\Charly Motta\Documents\Organizador\ID_Mapeos` (con `.venv`) |
-| Rama de trabajo | `claude/zealous-bell-s4c8x0` (**sin mergear a `main`**: papa, nogal, método nuevo de nogal, arreglo del punto sin tipo y estos traspasos) |
+| Rama de trabajo | `main` (la rama `claude/zealous-bell-s4c8x0` se mergeó con el PR #2 el 21/12/2026). Todos los chats trabajan sobre `main`. |
 | Ortomosaicos (no van a git) | `D:\Mapas\Presidente` (nogal), `D:\Mapas\Simplot` (papa), carpeta de Drive `Nere\3. Viñedos\...` (vid) |
 
 ## Estado por cliente
@@ -28,12 +28,12 @@ Cada cliente tiene su `proyectos/<cliente>/ESTADO.md`: `presidente` (nogal), `si
 - `scripts/exportar_visor.py` + `plantillas/visor/`: visor HTML (capas, histogramas, NDVI por hilera, recortes de control).
 - Probado con **Finca Bandini** (2025-10-16) y **Pagliara** (2026-03-04, 13 cuarteles, 60,47 ha).
 
-**Papa — pivot Simplot cuartel 9 (rama)**
+**Papa — pivot Simplot cuartel 9 (en `main`)**
 - `scripts/procesar_papa_pivot.py` + plantilla de visor. Compara vuelos de 70 y 120 días.
 - Clases chica/mediana/grande por NDVI medio en ventanas de 2,5 m. Corrige el corrimiento entre vuelos (~2,1 m E, 3 m N) y saca las huellas del pivot y el tractor (6,7 ha de 48,6 ha).
 - Hallazgo: solo el 37 % de lo chico a 70 días sigue chico a 120 (casi azar).
 
-**Nogal — Presidente, Altamira Alta, vuelo 2026-01-27 (rama)**
+**Nogal — Presidente, Altamira Alta, vuelo 2026-01-27 (en `main`)**
 - `scripts/procesar_nogal.py` (NDVI + RGB + **DSM**; altura = DSM − terreno), `scripts/exportar_visor_nogal.py`.
 - Revisión en QGIS: `scripts/qgis/proyecto_nogal.py` arma `revision_qgis.qgz`; las correcciones (agregar/quitar árbol o falta) se guardan en `correcciones.gpkg` y se aplican en cada corrida. La guía está en el README.
 - Método nuevo (commit `dc04628`): cada posición del marco dentro de un hueco es árbol (copa de 1,5 m o más), árbol chico/replante (0,3 m o más y NDVI de 0,2 o más) o falta. En el cuartel 1 coincide un 81 % con la revisión manual (antes, un 4 %).
@@ -60,7 +60,7 @@ Cada cliente tiene su `proyectos/<cliente>/ESTADO.md`: `presidente` (nogal), `si
    Cuartel 4: el marco medido es de 4,15 m (el resto, ~4,95 m); confirmarlo con el cliente.
 6. Papa: decidir si se fijan cortes de NDVI para las próximas temporadas (recomendado) o se sigue con terciles.
 7. Después: vid camino largo / `usar_altura_dsm`, entrega al cliente con contraseña, mapa de volumen × vigor (nogal).
-8. Mergear la rama a `main` cuando esté estable (con un PR).
+8. ~~Mergear la rama a `main`~~ (hecho, PR #2, 21/12/2026).
 
 ## Visores publicados (privados de la cuenta anterior)
 
