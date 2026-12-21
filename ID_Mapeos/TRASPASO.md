@@ -1,6 +1,6 @@
 # Traspaso I+D Mapeos — estado al 21/12/2026
 
-Para el Claude Code que sigue con esto. Leé primero `CLAUDE.md` y `README.md`
+Para el Claude Code que sigue con esto. Leé primero `CLAUDE.md` (incluye la forma de trabajo: un chat por cliente) y `README.md`
 (reglas, estructura, comandos). Acá está **qué se hizo, dónde quedó y qué falta**.
 
 ## Dónde está todo
@@ -11,6 +11,10 @@ Para el Claude Code que sigue con esto. Leé primero `CLAUDE.md` y `README.md`
 | Copia local en la PC | `C:\Users\Charly Motta\Documents\Organizador\ID_Mapeos` (con `.venv`) |
 | Rama de trabajo | `claude/zealous-bell-s4c8x0` (**3 commits sin mergear a `main`**: papa, nogal y método nuevo de nogal) |
 | Ortomosaicos (no van a git) | `D:\Mapas\Presidente` (nogal), `D:\Mapas\Simplot` (papa), carpeta de Drive `Nere\3. Viñedos\...` (vid) |
+
+## Estado por cliente
+
+Cada cliente tiene su `proyectos/<cliente>/ESTADO.md`: `presidente` (nogal), `simplot` (papa), `pagliara` y `finca_bandini` (vid).
 
 ## Lo que está hecho
 
