@@ -1,0 +1,61 @@
+# Traspaso I+D Mapeos — estado al 21/12/2026
+
+Para el Claude Code que sigue con esto. Leé primero `CLAUDE.md` y `README.md`
+(reglas, estructura, comandos). Acá está **qué se hizo, dónde quedó y qué falta**.
+
+## Dónde está todo
+
+| Qué | Dónde |
+|---|---|
+| Repo | `github.com/SmartGrowtht25p/Organizador`, carpeta `ID_Mapeos/` |
+| Copia local en la PC | `C:\Users\Charly Motta\Documents\Organizador\ID_Mapeos` (con `.venv`) |
+| Rama de trabajo | `claude/zealous-bell-s4c8x0` (**3 commits sin mergear a `main`**: papa, nogal y método nuevo de nogal) |
+| Ortomosaicos (no van a git) | `D:\Mapas\Presidente` (nogal), `D:\Mapas\Simplot` (papa), carpeta de Drive `Nere\3. Viñedos\...` (vid) |
+
+## Lo que está hecho
+
+**Base (en `main`)**
+- Librería `src/sgmapeos/` con config por capas: cultivo → finca → proyecto (`config/cultivos/*.yaml`).
+- Estructura `proyectos/<cliente>/<finca>/vuelos/<fecha>_<sensor>/` y `scripts/nuevo_vuelo.sh`.
+
+**Vid — NDVI sin interfilar (en `main`)**
+- `scripts/procesar_vid.py`: camino corto. Primero propone y revisa cuarteles (por callejones si no hay límites, exporta KMZ),
+  frena; con `--aprobar-cuarteles` guarda `limites/cuarteles.gpkg` y analiza.
+- `scripts/exportar_visor.py` + `plantillas/visor/`: visor HTML (capas, histogramas, NDVI por hilera, recortes de control).
+- Probado con **Finca Bandini** (2025-10-16) y **Pagliara** (2026-03-04, 13 cuarteles, 60,47 ha).
+
+**Papa — pivot Simplot cuartel 9 (rama)**
+- `scripts/procesar_papa_pivot.py` + plantilla de visor. Compara vuelos de 70 y 120 días.
+- Clases chica/mediana/grande por NDVI medio en ventanas de 2,5 m. Corrige el corrimiento entre vuelos (~2,1 m E, 3 m N) y saca las huellas del pivot y el tractor (6,7 ha de 48,6 ha).
+- Hallazgo: solo el 37 % de lo chico a 70 días sigue chico a 120 (casi azar).
+
+**Nogal — Presidente, Altamira Alta, vuelo 2026-01-27 (rama)**
+- `scripts/procesar_nogal.py` (NDVI + RGB + **DSM**; altura = DSM − terreno), `scripts/exportar_visor_nogal.py`.
+- Revisión en QGIS: `scripts/qgis/proyecto_nogal.py` arma `revision_qgis.qgz`; las correcciones (agregar/quitar árbol o falta) se guardan en `correcciones.gpkg` y se aplican en cada corrida. La guía está en el README.
+- Método nuevo (commit `dc04628`): cada posición del marco dentro de un hueco es árbol (copa de 1,5 m o más), árbol chico/replante (0,3 m o más y NDVI de 0,2 o más) o falta. En el cuartel 1 coincide un 81 % con la revisión manual (antes, un 4 %).
+  `scripts/evaluar_nogal.py` mide ese acierto.
+- Comando en `proyectos/presidente/altamira_alta/vuelos/2026-01-27_mavic3m/notas.md`.
+
+## Sin commitear en la PC (revisar con `git status` antes que nada)
+
+- **Arreglo del error del punto de corrección sin tipo** en el código de nogal (`TypeError: sequence item 0: expected str instance, float found`). Está hecho en la PC, sin commitear.
+- Posiblemente las correcciones y cuarteles editados en QGIS (`correcciones.gpkg`, `limites/cuarteles.gpkg` de Altamira Alta).
+- Copia del visor viejo de nogal en `D:\Mapas\Presidente\visor_nogal` (fuera del repo, está bien así).
+
+## Pendiente, en orden
+
+1. En la PC: `git status`, commitear el arreglo de arriba en la rama `claude/zealous-bell-s4c8x0` y pushear.
+2. Nogal: en `revision_qgis.qgz`, asignar tipo al punto sin tipo (E 481276, N 6259870, "agregar árbol") o borrarlo, y corregir
+   con enganche la superposición de los **cuarteles 8 y 9 (1.153 m²)**, más las chicas entre 6, 7, 8 y 10 (y 1–2, 2–5).
+3. Volver a correr `procesar_nogal.py` completo (con QGIS cerrado), regenerar el visor de nogal y commitear las salidas.
+4. Revisar los **22 árboles nuevos del cuartel 1** (`origen = marco` en `arboles.gpkg`) y terminar la revisión del cuartel 2.
+5. Nogal, el 19 % que falta en el cuartel 1: faltas en cabeceras, hilera de borde no detectada, replantes de menos de 0,3 m.
+   Cuartel 4: el marco medido es de 4,15 m (el resto, ~4,95 m); confirmarlo con el cliente.
+6. Papa: decidir si se fijan cortes de NDVI para las próximas temporadas (recomendado) o se sigue con terciles.
+7. Después: vid camino largo / `usar_altura_dsm`, entrega al cliente con contraseña, mapa de volumen × vigor (nogal).
+8. Mergear la rama a `main` cuando esté estable (con un PR).
+
+## Visores publicados (privados de la cuenta anterior)
+
+Visor NDVI viñedo (Bandini), Visor NDVI Pagliara, Visor NDVI papa · Cuartel 9 y visor inicial de nogal (9/12).
+Con la cuenta nueva no se ven. O se comparten desde la cuenta vieja, o se regeneran con los `exportar_visor*.py`.
