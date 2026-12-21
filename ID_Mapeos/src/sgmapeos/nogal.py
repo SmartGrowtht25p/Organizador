@@ -365,7 +365,7 @@ def procesar_nogal(ndvi: np.ndarray, dsm: np.ndarray, grilla, cuarteles: gpd.Geo
     if correcciones is not None and len(correcciones):
         corr = correcciones.to_crs(grilla.crs)
         corr = corr[corr.geometry.notna() & ~corr.geometry.is_empty].copy()
-        corr["tipo"] = corr["tipo"].astype(str).str.strip().str.lower()
+        corr["tipo"] = corr["tipo"].fillna("(sin tipo)").astype(str).str.strip().str.lower()
         malos = corr[~corr["tipo"].isin(TIPOS_CORRECCION)]
         if len(malos):
             log(f"AVISO correcciones: {len(malos)} puntos con tipo desconocido "
