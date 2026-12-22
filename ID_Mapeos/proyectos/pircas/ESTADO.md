@@ -32,6 +32,6 @@ procesa todos los cuarteles de `limites/cuarteles.gpkg`, así que cada cultivo n
 ## Pendiente, en orden
 1. ~~Revisar los TIF y corregir el corrimiento del norte~~ (hecho el 21/12). Usar los VRT del norte, no los TIF.
 2. ~~Cuarteles~~ (aprobados el 22/12).
-3. Nogal: revisar `control_arboles.png` y el visor: cuartel 5 (árboles sin marcar, hileras en diagonal), cuartel 6 (marco girado 5 × 7 m), cuarteles 7–9 (casi sin faltas con mucho suelo). Corregir en QGIS (`correcciones.gpkg`) y volver a correr.
-4. Vid: en el chat general, programar metros lineales / fallas / % ocupación y la corrida por bloque. Después correr vid (suroeste y centro) y armar el visor.
+3. Nogal: revisar `control_arboles.png` y el visor: cuartel 5 (árboles sin marcar, hileras en diagonal), cuartel 6 (marco girado 5 × 7 m), cuarteles 7–9 (casi sin faltas con mucho suelo). Charly lo corrige en `revision_qgis.qgz` (armado el 22/12 sobre el mosaico corregido) y se vuelve a correr + republicar el visor.
+4. Vid: Charly lo habla en el chat general (hay espaldero y también **parral**: en parral interesa la canopia completa del cuartel, no hileras). En el chat general, programar metros lineales / fallas / % ocupación y la corrida por bloque. Después correr vid (suroeste y centro) y armar el visor.
 5. Entrega al cliente.

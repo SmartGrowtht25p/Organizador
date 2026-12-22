@@ -170,6 +170,16 @@ python scripts/exportar_visor_nogal.py --ndvi "D:\Mapas\2. Pircas\corregido_rtk\
 
 Visor: artifact privado "Visor nogal Pircas" → https://claude.ai/artifact/HZd4dk2us1uJ8JNdcRshWP
 
+## Revisión en QGIS (22/12)
+Proyecto `revision_qgis.qgz` (en la carpeta del vuelo), armado con:
+```
+& "C:\Program Files\QGIS 3.40.11\bin\python-qgis-ltr.bat" scripts\qgis\proyecto_nogal.py --rgb "D:\Mapas\2. Pircas\corregido_rtk\mosaico_nogal_rgb.vrt" --ndvi "D:\Mapas\2. Pircas\corregido_rtk\mosaico_nogal_ndvi.vrt" --salida proyectos\pircas\vista_flores_nogal\vuelos\2026-12-15_mavic3m
+```
+- Fondo: el mosaico corregido (centro + norte con RTK corregido). Pirámides en `D:\Mapas\2. Pircas\corregido_rtk\mosaico_nogal_rgb.vrt.ovr` (2,5 GB, ~6 min la primera vez).
+- Se edita SOLO la capa "Correcciones (editar acá)" (= `correcciones.gpkg`) y, si hace falta, "Cuarteles de la finca"
+  (= `limites/cuarteles.gpkg`). `arboles.gpkg` / `faltas.gpkg` se regeneran en cada corrida: no se editan.
+- Después: cerrar QGIS, volver a correr `procesar_nogal.py` (comando arriba) y el visor, y republicar el artifact (mismo link).
+
 ## Memoria
 Vid procesa a 5 cm: un bloque grande (norte o centro) ≈ 32.000 × 15.000 px, como Pagliara (anduvo). Toda la finca
 junta a 5 cm no entra en memoria (PC de 32 GB); nogal procesa a 20 cm y sí entra.
