@@ -14,7 +14,7 @@ Para el Claude Code que sigue con esto. Leé primero `CLAUDE.md` (incluye la for
 
 ## Estado por cliente
 
-Cada cliente tiene su `proyectos/<cliente>/ESTADO.md`: `presidente` (nogal), `simplot` (papa), `pagliara` y `finca_bandini` (vid).
+Cada cliente tiene su `proyectos/<cliente>/ESTADO.md`: `presidente` (nogal), `simplot` (papa), `pagliara` y `finca_bandini` (vid), `pircas` (nogal y vid, desde el 21/12).
 
 ## Lo que está hecho
 
@@ -61,6 +61,9 @@ Cada cliente tiene su `proyectos/<cliente>/ESTADO.md`: `presidente` (nogal), `si
 6. Papa: decidir si se fijan cortes de NDVI para las próximas temporadas (recomendado) o se sigue con terciles.
 7. Después: vid camino largo / `usar_altura_dsm`, entrega al cliente con contraseña, mapa de volumen × vigor (nogal).
 8. ~~Mergear la rama a `main`~~ (hecho, PR #2, 21/12/2026).
+9. **Pedido del chat de Pircas (22/12):** vid camino largo — metros lineales, fallas y % de ocupación por cuartel (se vendió) — y que
+   `procesar_vid.py` aguante cuarteles en varios bloques (como nogal: omitir los que caen fuera del vuelo). Pircas tiene la vid en 2 bloques
+   a 1 km (suroeste y centro). Afecta a todos los clientes de vid.
 
 ## Visores publicados (privados de la cuenta anterior)
 

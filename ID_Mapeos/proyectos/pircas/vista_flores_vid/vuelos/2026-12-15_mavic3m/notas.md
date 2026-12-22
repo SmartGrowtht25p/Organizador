@@ -90,6 +90,60 @@ Mavic 3M a 80 m, procesado en DJI Terra (por los nombres de archivo). Son **3 bl
 no límites mal puestos: N7–N9 tienen mucho suelo entre árboles, y V9 se ve blanquecino en el RGB (¿cubierto o muy seco?).
 Sin superposiciones. V11 tiene las hileras E–O (el resto de la vid va N–S).
 
+## Cuarteles aprobados (22/12) → `limites/cuarteles.gpkg` de cada carpeta
+- Charly corrigió la propuesta en QGIS (`D:\Mapas\Pircas.qgz`, editando directo `03_analisis/cuarteles_propuesta.gpkg`):
+  nogal: unió N1 con N2 y agregó un cuartel nuevo (1,01 ha, al este del centro); vid: borró V7 y V9 (no eran viñedo).
+  Cuarteles ralos se dejan igual en el análisis (decisión de Charly).
+- **Corrimiento:** ese QGIS tiene el RGB del norte ORIGINAL (`result (7).tif`, sin corregir) arriba del centro. Todos los
+  cuarteles del norte quedaron ~5 m al sur (calzados sobre la imagen sin corregir) → se corrieron +1,5 m E, +4,5 m N, igual
+  que la imagen. Verificado sobre el mosaico corregido: caen sobre los árboles. Los del centro y suroeste quedan tal cual.
+  El cuartel nuevo (franja común norte/centro) calza mejor sin correr: se dejó tal cual.
+  **Para editar cuarteles a futuro, cargar en QGIS los VRT de `corregido_rtk\`, no `result (7).tif`.**
+- Se renumeraron de corrido (oeste → este, norte → sur). El número que tenían en la revisión queda en el campo `cuartel_revision`.
+
+| Nogal | Bloque | ha | En la revisión |
+|---|---|---|---|
+| 1 | centro | 12,78 | N2 (+N1) |
+| 2 | centro | 2,20 | N3 |
+| 3 | centro | 1,01 | nuevo |
+| 4 | norte | 9,15 | N4 |
+| 5 | norte | 2,36 | N5 |
+| 6 | norte | 6,15 | N6 |
+| 7 | norte | 1,30 | N7 |
+| 8 | norte | 0,76 | N8 |
+| 9 | norte | 3,28 | N9 |
+| 10 | norte | 2,64 | N10 |
+| **Total** | | **41,63** | |
+
+| Vid | Bloque | ha | En la revisión |
+|---|---|---|---|
+| 1 | suroeste | 7,19 | V1 |
+| 2 | suroeste | 6,11 | V2 |
+| 3 | suroeste | 5,91 | V3 |
+| 4 | centro | 2,94 | V4 |
+| 5 | centro | 2,74 | V5 |
+| 6 | centro | 1,99 | V6 |
+| 7 | centro | 1,96 | V8 |
+| 8 | centro | 2,54 | V10 |
+| 9 | centro | 4,75 | V11 |
+| 10 | centro | 2,91 | V12 |
+| **Total** | | **39,04** | |
+
+- `D:\Mapas\LímitesCuarteles.shp` también cambió el 22/12 (ahora 1 polígono de 15,49 ha sobre N4+N5): no se usa.
+
+## Mosaico para nogal (centro + norte corregido)
+`D:\Mapas\2. Pircas\corregido_rtk\mosaico_nogal_{ndvi,rgb,dsm}.vrt`, hechos con el `gdalbuildvrt` de QGIS 3.40.11
+(norte corregido abajo, centro arriba: en la franja común manda el centro, que tiene RTK). Verificado: en la franja común
+el NDVI del mosaico es igual al del centro.
+
+## Vid — FRENADO el 22/12 (va al chat general)
+- `scripts/procesar_vid.py` hoy hace solo el camino corto (NDVI sin interfilar, vigor, tabla por cuartel, hileras).
+  **Metros lineales, fallas y % de ocupación no están programados**: `--metros-lineales` corta con "todavía no implementado",
+  y `metros_lineales_canopia: false` en `config/cultivos/vid.yaml`. Se le vendió a Pircas.
+- Además la vid está en 2 bloques a 1 km (suroeste y centro): juntos a 5 cm (~49.000 × 25.000 px) no entran en memoria, y
+  `procesar_vid.py`, a diferencia de nogal, no omite los cuarteles que quedan fuera del ortomosaico. Hay que correrlo por bloque
+  (salida separada por bloque) o generalizar el script.
+
 ## Memoria
 Vid procesa a 5 cm: un bloque grande (norte o centro) ≈ 32.000 × 15.000 px, como Pagliara (anduvo). Toda la finca
 junta a 5 cm no entra en memoria (PC de 32 GB); nogal procesa a 20 cm y sí entra.

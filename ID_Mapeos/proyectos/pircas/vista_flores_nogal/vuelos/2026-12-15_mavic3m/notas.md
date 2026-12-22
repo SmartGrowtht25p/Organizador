@@ -90,6 +90,86 @@ Mavic 3M a 80 m, procesado en DJI Terra (por los nombres de archivo). Son **3 bl
 no límites mal puestos: N7–N9 tienen mucho suelo entre árboles, y V9 se ve blanquecino en el RGB (¿cubierto o muy seco?).
 Sin superposiciones. V11 tiene las hileras E–O (el resto de la vid va N–S).
 
+## Cuarteles aprobados (22/12) → `limites/cuarteles.gpkg` de cada carpeta
+- Charly corrigió la propuesta en QGIS (`D:\Mapas\Pircas.qgz`, editando directo `03_analisis/cuarteles_propuesta.gpkg`):
+  nogal: unió N1 con N2 y agregó un cuartel nuevo (1,01 ha, al este del centro); vid: borró V7 y V9 (no eran viñedo).
+  Cuarteles ralos se dejan igual en el análisis (decisión de Charly).
+- **Corrimiento:** ese QGIS tiene el RGB del norte ORIGINAL (`result (7).tif`, sin corregir) arriba del centro. Todos los
+  cuarteles del norte quedaron ~5 m al sur (calzados sobre la imagen sin corregir) → se corrieron +1,5 m E, +4,5 m N, igual
+  que la imagen. Verificado sobre el mosaico corregido: caen sobre los árboles. Los del centro y suroeste quedan tal cual.
+  El cuartel nuevo (franja común norte/centro) calza mejor sin correr: se dejó tal cual.
+  **Para editar cuarteles a futuro, cargar en QGIS los VRT de `corregido_rtk\`, no `result (7).tif`.**
+- Se renumeraron de corrido (oeste → este, norte → sur). El número que tenían en la revisión queda en el campo `cuartel_revision`.
+
+| Nogal | Bloque | ha | En la revisión |
+|---|---|---|---|
+| 1 | centro | 12,78 | N2 (+N1) |
+| 2 | centro | 2,20 | N3 |
+| 3 | centro | 1,01 | nuevo |
+| 4 | norte | 9,15 | N4 |
+| 5 | norte | 2,36 | N5 |
+| 6 | norte | 6,15 | N6 |
+| 7 | norte | 1,30 | N7 |
+| 8 | norte | 0,76 | N8 |
+| 9 | norte | 3,28 | N9 |
+| 10 | norte | 2,64 | N10 |
+| **Total** | | **41,63** | |
+
+| Vid | Bloque | ha | En la revisión |
+|---|---|---|---|
+| 1 | suroeste | 7,19 | V1 |
+| 2 | suroeste | 6,11 | V2 |
+| 3 | suroeste | 5,91 | V3 |
+| 4 | centro | 2,94 | V4 |
+| 5 | centro | 2,74 | V5 |
+| 6 | centro | 1,99 | V6 |
+| 7 | centro | 1,96 | V8 |
+| 8 | centro | 2,54 | V10 |
+| 9 | centro | 4,75 | V11 |
+| 10 | centro | 2,91 | V12 |
+| **Total** | | **39,04** | |
+
+- `D:\Mapas\LímitesCuarteles.shp` también cambió el 22/12 (ahora 1 polígono de 15,49 ha sobre N4+N5): no se usa.
+
+## Mosaico para nogal (centro + norte corregido)
+`D:\Mapas\2. Pircas\corregido_rtk\mosaico_nogal_{ndvi,rgb,dsm}.vrt`, hechos con el `gdalbuildvrt` de QGIS 3.40.11
+(norte corregido abajo, centro arriba: en la franja común manda el centro, que tiene RTK). Verificado: en la franja común
+el NDVI del mosaico es igual al del centro.
+
+## Nogal — corrida del 22/12
+```
+python scripts/procesar_nogal.py --ndvi "D:\Mapas\2. Pircas\corregido_rtk\mosaico_nogal_ndvi.vrt" --rgb "D:\Mapas\2. Pircas\corregido_rtk\mosaico_nogal_rgb.vrt" --dsm "D:\Mapas\2. Pircas\corregido_rtk\mosaico_nogal_dsm.vrt" --salida proyectos\pircas\vista_flores_nogal\vuelos\2026-12-15_mavic3m
+python scripts/exportar_visor_nogal.py --ndvi "D:\Mapas\2. Pircas\corregido_rtk\mosaico_nogal_ndvi.vrt" --rgb "D:\Mapas\2. Pircas\corregido_rtk\mosaico_nogal_rgb.vrt" --salida proyectos\pircas\vista_flores_nogal\vuelos\2026-12-15_mavic3m
+```
+- Grilla 8046 × 6444 px a 0,20 m. Proceso ~11 min + visor ~9 min. Sin correcciones manuales todavía (`correcciones.gpkg` vacío).
+- DTM: 38 % de bloques de suelo de 2 m.
+- **Total: 10.070 árboles, 435 faltas (4,1 %).** Tabla en `03_analisis/tabla_cuarteles.csv`.
+
+| Cuartel | ha | Árboles | Árb/ha | Faltas | % faltas | Marco (hil × pl, m) | Altura media (m) | NDVI medio árbol |
+|---|---|---|---|---|---|---|---|---|
+| 1 | 12,78 | 3.377 | 264 | 135 | 3,8 | 6,97 × 4,95 | 3,24 | 0,72 |
+| 2 | 2,20 | 476 | 216 | 64 | 11,9 | 6,99 × 5,15 | 4,00 | 0,70 |
+| 3 | 1,01 | 190 | 189 | 8 | 4,0 | 7,00 × 3,75 | 2,25 | 0,76 |
+| 4 | 9,15 | 2.103 | 230 | 71 | 3,3 | 6,97 × 5,35 | 3,77 | 0,76 |
+| 5 | 2,36 | 374 | 159 | 37 | 9,0 | 6,79 × 4,85 (azimut 75°) | 3,61 | 0,79 |
+| 6 | 6,15 | 1.410 | 229 | 70 | 4,7 | 4,99 × 6,95 (azimut 83°) | 3,20 | 0,75 |
+| 7 | 1,30 | 370 | 285 | 0 | 0,0 | 6,99 × 4,95 | 3,02 | 0,72 |
+| 8 | 0,76 | 221 | 289 | 1 | 0,5 | 6,98 × 5,05 | 2,27 | 0,73 |
+| 9 | 3,28 | 909 | 277 | 12 | 1,3 | 6,99 × 4,95 | 2,70 | 0,70 |
+| 10 | 2,64 | 640 | 242 | 37 | 5,5 | 7,00 × 4,95 | 3,62 | 0,72 |
+
+**Rarezas a revisar (control_arboles.png):**
+- Cuartel 5: hileras en diagonal (azimut 75°), 83 picos fuera de hilera descartados, y en el recorte hay árboles sin marcar.
+  Es el cuartel con menos árboles/ha (159). Revisarlo en QGIS.
+- Cuartel 6 (la franja serpenteante): el marco sale "girado" (hileras a 5 m, plantas a 7 m, azimut 83°): o las hileras van E–O,
+  o el método tomó la dirección cruzada. Confirmar mirando el RGB.
+- Cuarteles 7, 8, 9 (ralos, mucho suelo): 0, 1 y 12 faltas. Con tanto suelo visible parece poco: puede que el método no
+  marque falta donde no hay árboles vecinos. Revisar en el recorte o en QGIS.
+- Cuartel 2: 11,9 % de faltas, el más alto.
+- Cuartel 1: 785 replantes de 3.377 (23 %).
+
+Visor: artifact privado "Visor nogal Pircas" → https://claude.ai/artifact/HZd4dk2us1uJ8JNdcRshWP
+
 ## Memoria
 Vid procesa a 5 cm: un bloque grande (norte o centro) ≈ 32.000 × 15.000 px, como Pagliara (anduvo). Toda la finca
 junta a 5 cm no entra en memoria (PC de 32 GB); nogal procesa a 20 cm y sí entra.
