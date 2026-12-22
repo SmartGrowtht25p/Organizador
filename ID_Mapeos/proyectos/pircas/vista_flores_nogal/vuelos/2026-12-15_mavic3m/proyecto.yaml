@@ -1,0 +1,17 @@
+fecha_vuelo: "2026-12-15"
+sensor: mavic3m
+estado: volado             # presupuestado | volado | procesando | entregado | facturado
+alcance: por_cuartel       # finca | por_cuartel — se entrega mapa de toda la finca y por cuartel
+productos:                 # qué se vendió (activa partes del pipeline)
+  - conteo_arboles
+  - faltas
+  - vigor               # NDVI por árbol
+  - tamano_planta
+  - ndvi
+  - rgb
+drive_crudos: ""           # link a 01_crudos en Drive
+drive_ortomosaicos: ""     # local: D:\Mapas\2. Pircas — 3 bloques (ver notas.md)
+condiciones_vuelo: {altura_m: 80, hora: "", nubosidad: "", viento: ""}
+software_procesado: ""     # DJI Terra (por los nombres result/NDVI/dsm) — confirmar
+overrides: {}              # pisa finca.yaml y config de cultivo
+entregado: {fecha: "", archivos: []}

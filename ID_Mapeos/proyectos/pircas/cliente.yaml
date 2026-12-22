@@ -1,0 +1,5 @@
+cliente: "Pircas"  # nombre comercial
+razon_social: "Pircas SRL"
+contacto: {nombre: "", telefono: "", email: ""}
+notas: "Finca grande en Vista Flores (Tunuyán), en parte abandonada; riego por goteo solo en algunas zonas.
+  Hay otros cultivos además de nogal y vid: se analizan SOLO los cuarteles de nogal y de vid."

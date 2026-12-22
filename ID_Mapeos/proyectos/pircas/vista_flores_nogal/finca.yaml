@@ -1,0 +1,11 @@
+finca: "vista_flores_nogal"
+cultivo: nogal           # vid | nogal | papa | otro
+ubicacion: {departamento: "Tunuyán (Vista Flores)", lat: -33.6444620, lon: -69.1976140}
+superficie_ha: null        # suma de los cuarteles de nogal, cuando estén aprobados
+marco_plantacion_m: null   # [entre_hileras, entre_plantas] — lo mide procesar_nogal.py por cuartel
+# La finca no tiene nombre propio ni límites (shp incompleto). Es una sola finca con nogal, vid y otros
+# cultivos; se separa en dos carpetas (vista_flores_nogal / vista_flores_vid) porque cada script de cultivo
+# toma TODOS los cuarteles de limites/cuarteles.gpkg: así cada uno tiene solo los suyos.
+# Cuarteles a analizar: imagen "WhatsApp Image 2026-12-15 at 08.26.58.jpeg" en D:\Mapas\2. Pircas.
+# Cualquier parámetro de config/cultivos/nogal.yaml se puede pisar acá
+overrides: {}
