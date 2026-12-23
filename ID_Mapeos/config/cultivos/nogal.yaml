@@ -49,16 +49,30 @@ cuarteles:                      # separación automática por bloques (si no hay
 
 arboles:
   altura_min_m: 1.5            # pico del CHM más bajo no es árbol (una falta puede tener un replante < 1,5 m)
+  orientaciones_a_probar: 6     # direcciones posibles de hilera; queda la que alinea más árboles
+  alineacion_tol_frac: 0.12     # árbol alineado = a menos de esto (× distancia entre hileras) de la línea
   sep_min_m: 1.5                # primera pasada de picos
   distancia_plantas_m: auto     # auto (moda de la separación entre picos vecinos de la hilera) o metros
   rango_distancia_plantas_m: [2.5, 10.0]
   sep_min_frac: 0.6             # dos picos de la misma hilera a menos de 0.6 × distancia = mismo árbol
+  sep_valle_frac: 0.4           # ...salvo que estén a más de 0.4 × distancia y la copa baje entre los dos
+  valle_frac: 0.6               # (a menos de esta fracción del más bajo): son dos árboles
   dist_max_hilera_frac: 0.35    # picos a más de 0.35 × distancia entre hileras del centro = fuera de hilera
-  falta_umbral_frac: 1.5        # hueco > 1.5 × distancia entre plantas = al menos una falta
-  falta_radio_frac: 0.25        # la falta se confirma si no hay copa (CHM < altura_min) en ese radio
-  max_faltas_frac_hilera: 0.5   # hilera con más faltas que esto (fracción) = no es hilera plantada
+  marco_ventana_m: 50.0         # la distancia entre plantas se mide por zona de este tamaño (puede haber 2 marcos)
+  marco_min_pares: 25           # con menos pares de árboles vecinos en la zona se usa la del cuartel
+  marco_paso_m: 0.2             # resolución con que se busca el marco a lo largo de la hilera
+  marco_tolerancia: 0.25        # cada separación puede variar ± esta fracción de la distancia entre plantas
+  marco_rigidez: 0.3            # costo de apartarse de la distancia (más alto = marco más regular)
+  marco_sigma_frac: 0.12        # cuánto "atrae" al marco el centro de una copa (fracción de la distancia)
+  zona_radio_frac: 0.4          # zona de búsqueda del árbol alrededor de cada cruce del marco
+  falta_sep_frac: 0.6           # una posición a menos de esto de un árbol ya ubicado no es otro árbol ni falta
+  falta_vecinos_radio_frac: 1.6 # falta solo si hay árboles alrededor (radio = fracción de la dist. entre hileras)...
+  falta_vecinos_min: 4          # ...y son por lo menos estos
+  hilera_arboles_min_frac: 0.25 # línea con menos árboles claros que esto = camino o borde: sin chicos ni faltas
+  faltas_seguidas_max: 6        # más posiciones vacías seguidas que esto = zona sin plantar, no faltas
+  faltas_en_cabeceras: false    # contar también las posiciones vacías entre el último árbol y el borde
+  borde_m: 0.5                  # no se marcan faltas a menos de esto del borde del cuartel
   radio_correccion_m: 2.0       # "quitar" en correcciones.gpkg borra el árbol/falta más cercano a menos de esto
-  faltas_en_cabeceras: false  # contar faltas entre el borde del cuartel y el primer árbol
   # Cada posición del marco dentro de un hueco de la hilera termina como árbol, árbol chico o falta
   # (calibrado con la revisión manual del cuartel 1 de Presidente Altamira Alta, 2026-12-10):
   chico_radio_m: 0.7            # disco centrado en el marco para buscar planta chica (no toma la copa vecina)

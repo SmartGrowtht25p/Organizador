@@ -68,12 +68,20 @@ Cada cliente tiene su `proyectos/<cliente>/ESTADO.md`: `presidente` (nogal), `si
    `exportar_visor_nogal.py` se caían con `IndexError` cuando el último árbol agregado a mano no tiene copa en el ráster; ahora la
    tabla se dimensiona con el id más alto. Afecta a todos los clientes de nogal (solo arregla, no cambia números).
    En Windows, correr con `PYTHONIOENCODING=utf-8` (si no, se cae al imprimir "−" en el log de correcciones).
-11. **Propuesta de Charly para el chat general (23/12):** conteo de nogal por **grilla del marco**: cruzar hileras × distancia entre
-   plantas, armar alrededor de cada cruce el área que ocuparía el árbol y decidir árbol / chico / falta con altura + NDVI. Hoy el
-   método ya combina marco + altura + NDVI, pero solo en los huecos entre árboles detectados de una misma hilera, exige árbol en las
-   dos hileras vecinas para marcar falta y descarta hileras con muchos huecos: por eso en Pircas faltaron ~450 faltas en zonas ralas.
-   Con la grilla completa se cubrirían cabeceras, manchones vacíos y cuarteles ralos. Ojo con cuarteles de hileras curvas o en
-   diagonal (Pircas C5). Además: pasar `notebooks/chequeo_conteo_nogal.py` (puntos "a revisar") a `src/` y sumarlo al proyecto QGIS.
+11. **Conteo de nogal por marco + zona de búsqueda (pedido de Charly, 23/12): hecho en el código general.** Es el método por
+   defecto (`src/sgmapeos/segmentacion/marco.py`, `nogal.py`, `config/cultivos/nogal.yaml`; explicado en `metodos/nogal_conteo_volumen.md`).
+   Contra la revisión manual (7 cuarteles): árboles encontrados 96,0 → 97,8 %; faltas encontradas 33,7 → 74,6 %.
+   **Cambia los números de todos los clientes de nogal al volver a correr** (las correcciones se siguen aplicando):
+   - Pircas: el cuartel 1 tiene dos marcos (~3,7 y ~4,95 m; se unió N1 con N2) y el 5 tenía mal la dirección de las hileras
+     (75° en vez de 170°): volver a correr antes de seguir revisando esos dos.
+   - Presidente: volver a correr; de las 134 altas a mano la mayoría sale sola ahora. En el cuartel 4 (copas cerradas) da ~220 árboles más:
+     confirmar antes el marco con el cliente (mide 4,15 m y el resto 4,95 m).
+   Falta: pasar `notebooks/chequeo_conteo_nogal.py` (puntos "a revisar") a `src/` y sumarlo al proyecto QGIS.
+
+12. **Vid en parral (propuesta, 23/12; falta el OK de Charly, sin programar).** No se cuentan plantas (hay puntos con dos vides) ni hileras:
+   se mide **% de superficie cubierta** por cuartel (ha cubiertas / ha del cuartel), mapa de huecos y NDVI solo del techo del parral.
+   Prueba rápida en Pircas vid, cuarteles 6 y 8 (parecen parral; confirmarlo con Charly): con NDVI > 0,4 solo, 84 y 89 % "cubierto" (es el pasto
+   de abajo); con NDVI + altura > 1,2 m, ~25 y ~22 %, y casi no cambia entre 1,0 y 1,5 m de corte. O sea: **el DSM es obligatorio en parral**.
 
 ## Visores publicados (privados de la cuenta anterior)
 

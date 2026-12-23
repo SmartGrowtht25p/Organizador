@@ -3,9 +3,10 @@
 Pasos (detalle en metodos/nogal_conteo_volumen.md):
 1. DTM desde el DSM (suelo desnudo interpolado) → CHM = DSM − DTM (altura sobre el suelo).
 2. Copa = CHM > altura mínima y NDVI > mínimo.
-3. Por cuartel: hileras (mismo detector que vid), picos del CHM asignados a la hilera más cercana,
-   distancia entre plantas (moda de la separación entre picos vecinos), fusión de picos dobles.
-4. Faltas: huecos de la hilera mayores a 1,5 × la distancia entre plantas, confirmados sin copa.
+3. Por cuartel: hileras (la dirección que más árboles alinea), distancia entre plantas y posiciones del
+   marco (hilera × distancia). Alrededor de cada posición hay una zona de búsqueda.
+4. Dentro de cada zona se ubica el centro del árbol (pico de altura). Sin pico, la altura y el NDVI
+   deciden: árbol, árbol chico o falta. Los árboles corridos del marco se cuentan igual (fuera_marco).
 5. Copa de cada árbol (watershed del CHM) → área, altura, volumen aparente y NDVI medio.
 6. Clases de tamaño (chica / mediana / grande) y de vigor (NDVI), replantes.
 """
@@ -16,11 +17,14 @@ from dataclasses import dataclass, field
 import geopandas as gpd
 import numpy as np
 from scipy import ndimage as ndi
+from scipy.spatial import cKDTree
 from shapely.geometry import LineString, Point
 
 from .segmentacion.arboles import copas as delinear_copas
 from .segmentacion.arboles import dtm_desde_dsm, picos, suavizar
-from .segmentacion.hileras import _st, detectar_hileras, st_a_xy
+from .segmentacion.hileras import _st, st_a_xy
+from .segmentacion.marco import centro_hilera as _centro_hilera
+from .segmentacion.marco import DistanciaLocal, hileras_por_arboles, moda_distancia, posiciones_marco
 from .zonal.cuarteles import rasterizar, resumen_ndvi
 
 NOMBRES_TAMANO = ["chica", "mediana", "grande"]
@@ -52,36 +56,28 @@ def _rc(x, y, t):
     return ((y - t.f) / t.e - 0.5), ((x - t.c) / t.a - 0.5)
 
 
-def _centro_hilera(hil, k, t):
-    """Coordenada s del centro de la hilera k a lo largo de t (con el corrimiento por tramos)."""
-    te = np.concatenate([[hil.t_rango[0]], hil.t_seg, [hil.t_rango[1]]])
-    d = hil.desvio[k]
-    de = np.concatenate([[d[0]], d, [d[-1]]])
-    return hil.centros_s[k] + np.interp(t, te, de)
-
-
-def distancia_plantas(dts: np.ndarray, rango, bin_m=0.1) -> float:
-    """Moda (suavizada) de la separación entre picos vecinos de la misma hilera."""
-    d = dts[(dts >= rango[0]) & (dts <= rango[1])]
-    if d.size < 20:
-        if d.size == 0:
-            raise RuntimeError("No hay pares de árboles vecinos para medir la distancia entre plantas; "
-                               "fijar `arboles.distancia_plantas_m` en la config.")
-        return float(np.median(d))
-    bordes = np.arange(rango[0], rango[1] + bin_m, bin_m)
-    h = ndi.gaussian_filter1d(np.histogram(d, bordes)[0].astype(float), 3)
-    k = int(np.argmax(h))
-    return float((bordes[k] + bordes[k + 1]) / 2)
-
-
-def _fusionar(t, h, sep):
-    """Greedy por altura: se queda con el pico más alto y descarta los que estén a < sep."""
+def _fusionar(xp, yp, h, sep, sep_valle, valle_frac, chm_s, t_aff):
+    """Picos de una hilera → un pico por árbol. Greedy por altura: queda el más alto y se descartan los
+    que estén a menos de `sep` (por pico), salvo que estén a más de `sep_valle` y entre los dos la copa baje a menos
+    de `valle_frac` × el más bajo (dos copas separadas: árboles plantados más juntos que el marco)."""
     orden = np.argsort(-h)
     acep = []
     for i in orden:
-        if all(abs(t[i] - t[j]) >= sep for j in acep):
+        sirve = True
+        for j in acep:
+            d = float(np.hypot(xp[i] - xp[j], yp[i] - yp[j]))
+            if d >= min(sep[i], sep[j]):
+                continue
+            if d >= sep_valle:
+                u = np.linspace(0, 1, 15)
+                r, c = _rc(xp[i] + u * (xp[j] - xp[i]), yp[i] + u * (yp[j] - yp[i]), t_aff)
+                if chm_s[np.round(r).astype(int), np.round(c).astype(int)].min() < valle_frac * h[i]:
+                    continue
+            sirve = False
+            break
+        if sirve:
             acep.append(i)
-    return np.array(sorted(acep, key=lambda i: t[i]), dtype=int)
+    return np.array(acep, dtype=int)
 
 
 def clases(v: np.ndarray, metodo: str, cortes_rel=None, cortes_fijos=None, n=3):
@@ -98,71 +94,72 @@ def clases(v: np.ndarray, metodo: str, cortes_rel=None, cortes_fijos=None, n=3):
     return cl, cortes
 
 
-def _max_disco(chm_s, sel, x, y, t_aff, disco, rad_px):
-    """Máximo del CHM en un disco alrededor de (x, y) y fracción con dato; None si cae fuera."""
-    r0, c0 = (int(round(v_)) for v_ in _rc(x, y, t_aff))
-    if not (rad_px <= r0 < chm_s.shape[0] - rad_px and rad_px <= c0 < chm_s.shape[1] - rad_px):
+def _ventana(x, y, radio_m, chm_s, sel, t_aff):
+    """Disco de `radio_m` alrededor de (x, y): (r0, c0, rad, disco, ventana); None si cae fuera o sin dato."""
+    rad = max(1, int(round(radio_m / abs(t_aff.a))))
+    r0, c0 = (int(round(float(v_))) for v_ in _rc(x, y, t_aff))
+    if not (rad <= r0 < chm_s.shape[0] - rad and rad <= c0 < chm_s.shape[1] - rad):
         return None
-    w = (slice(r0 - rad_px, r0 + rad_px + 1), slice(c0 - rad_px, c0 + rad_px + 1))
-    return float(chm_s[w][disco].max()), float(sel[w][disco].mean())
+    yy, xx = np.mgrid[-rad:rad + 1, -rad:rad + 1]
+    disco = xx ** 2 + yy ** 2 <= rad ** 2
+    w = (slice(r0 - rad, r0 + rad + 1), slice(c0 - rad, c0 + rad + 1))
+    if sel[w][disco].mean() < 0.5:
+        return None
+    return r0, c0, rad, disco, w
 
 
-def _clasificar_posicion(hil, k, tf, chm_s, ndvi_s, sel, t_aff, interior, disco, rad_px, cfg_a):
-    """Posición del marco dentro de un hueco de la hilera: combina las tres evidencias
-    (marco de plantación + altura + NDVI) y nunca la deja vacía.
+def _subir(h, r, c):
+    """Desde (r, c) sube por la pendiente hasta el máximo local de `h`."""
+    while True:
+        r0, c0 = max(r - 1, 0), max(c - 1, 0)
+        w = h[r0:r + 2, c0:c + 2]
+        i, j = np.unravel_index(int(np.argmax(w)), w.shape)
+        if w[i, j] <= h[r, c]:
+            return r, c
+        r, c = r0 + int(i), c0 + int(j)
 
-    Devuelve (tipo, x, y, altura) con tipo:
-      "arbol"  → copa >= arboles.altura_min_m en el disco (árbol que el pico no separó del vecino);
-      "chico"  → altura >= arboles.chico_altura_min_m y NDVI (p75 del disco) >= arboles.chico_ndvi_min
-                 (replante o árbol chico: planta viva baja);
-      "falta"  → nada de lo anterior y las DOS hileras vecinas tienen árbol a esa altura;
-      None     → fuera del cuartel, sin dato, o falta no confirmada (borde, camino, zona sin plantar).
-    Consecuencia: en la primera y la última hilera del cuartel no se marcan faltas (sí árboles)."""
-    x0, y0 = hil.origen
-    sf = _centro_hilera(hil, k, np.array([tf]))[0]
-    xf, yf = st_a_xy(sf, tf, hil.azimut)
-    xf, yf = xf + x0, yf + y0
-    if not interior.contains(Point(xf, yf)):
+
+def _clasificar_zona(x, y, chm_s, ndvi_s, sel, t_aff, r_zona, cfg_a):
+    """Zona de búsqueda de una posición del marco donde no hubo un pico claro: ¿árbol, chico o falta?
+
+    Devuelve (tipo, x, y, altura):
+      "arbol" → copa >= arboles.altura_min_m CENTRADA en la zona (no el borde de la copa vecina);
+      "chico" → altura >= chico_altura_min_m y NDVI (p75) >= chico_ndvi_min cerca del centro;
+      "falta" → menos de falta_altura_max_m, o vegetación baja sin NDVI de planta;
+      None    → sin dato o fuera del cuartel."""
+    v = _ventana(x, y, r_zona, chm_s, sel, t_aff)
+    if v is None:
         return None
-    r0, c0 = (int(round(v_)) for v_ in _rc(xf, yf, t_aff))
-    if not (rad_px <= r0 < chm_s.shape[0] - rad_px and rad_px <= c0 < chm_s.shape[1] - rad_px):
+    r0, c0, rad, disco, w = v
+    disco_zona, w_zona = disco, w
+    h = np.where(disco, chm_s[w], -1.0)
+    i, j = np.unravel_index(int(np.argmax(h)), h.shape)
+    if h[i, j] >= cfg_a["altura_min_m"] and np.hypot(i - rad, j - rad) < 0.8 * rad:
+        xa, ya = _xy(r0 - rad + i, c0 - rad + j, t_aff)
+        return "arbol", float(xa), float(ya), float(h[i, j])
+    v = _ventana(x, y, cfg_a["chico_radio_m"], chm_s, sel, t_aff)
+    if v is None:
         return None
-    w = (slice(r0 - rad_px, r0 + rad_px + 1), slice(c0 - rad_px, c0 + rad_px + 1))
-    if sel[w][disco].mean() < 0.8:
-        return None
-    h = np.where(disco, np.nan_to_num(chm_s[w], nan=0.0), -1.0)
+    r0, c0, rad, disco, w = v
+    h = np.where(disco, chm_s[w], -1.0)
     i, j = np.unravel_index(int(np.argmax(h)), h.shape)
     hmax = float(h[i, j])
-    xa, ya = _xy(np.array([r0 - rad_px + i]), np.array([c0 - rad_px + j]), t_aff)
-    if hmax >= cfg_a["altura_min_m"]:
-        return "arbol", float(xa[0]), float(ya[0]), hmax
-    # planta chica: se mira un disco más chico, centrado en el marco, para no tomar el borde de la copa vecina
-    rp = max(1, int(round(cfg_a.get("chico_radio_m", 0.7) / abs(t_aff.a))))
-    rp = min(rp, rad_px)
-    wc = (slice(r0 - rp, r0 + rp + 1), slice(c0 - rp, c0 + rp + 1))
-    yy, xx = np.mgrid[-rp:rp + 1, -rp:rp + 1]
-    dc = xx ** 2 + yy ** 2 <= rp ** 2
-    hc = np.where(dc, np.nan_to_num(chm_s[wc], nan=0.0), -1.0)
-    ic, jc = np.unravel_index(int(np.argmax(hc)), hc.shape)
-    hchico = float(hc[ic, jc])
-    if ndvi_s is not None:
-        nv = ndvi_s[wc][dc]
-        nv = nv[np.isfinite(nv)]
-        n75 = float(np.percentile(nv, 75)) if nv.size else np.nan
-        if hchico >= cfg_a.get("chico_altura_min_m", 0.3) and n75 >= cfg_a.get("chico_ndvi_min", 0.2):
-            xc, yc = _xy(np.array([r0 - rp + ic]), np.array([c0 - rp + jc]), t_aff)
-            return "chico", float(xc[0]), float(yc[0]), hchico
-    if hchico >= cfg_a.get("falta_altura_max_m", 0.3):
-        return None     # algo hay (maleza, planta muy débil): no se afirma árbol ni falta
-    for kv in (k - 1, k + 1):
-        if not 0 <= kv < len(hil.centros_s):
+    nv = ndvi_s[w][disco] if ndvi_s is not None else np.array([])
+    nv = nv[np.isfinite(nv)]
+    verde = nv.size > 0 and float(np.percentile(nv, 75)) >= cfg_a["chico_ndvi_min"]
+    # tiene que sobresalir de lo que la rodea: un manchón parejo de maleza no es un replante
+    fondo = float(np.percentile(chm_s[w_zona][disco_zona], 25))
+    if hmax - fondo >= cfg_a["chico_altura_min_m"] and verde:
+        # y tener su propio pico: se sube por la copa hasta el punto más alto. Si sale de la zona de
+        # búsqueda era la ladera de la copa vecina (en copas cerradas, el valle entre dos árboles)
+        r1, c1 = _subir(chm_s, r0 - rad + i, c0 - rad + j)
+        rz, cz = (float(v_) for v_ in _rc(x, y, t_aff))
+        if np.hypot(r1 - rz, c1 - cz) * abs(t_aff.a) > r_zona:
             return None
-        sv = _centro_hilera(hil, kv, np.array([tf]))[0]
-        xv, yv = st_a_xy(sv, tf, hil.azimut)
-        mv = _max_disco(chm_s, sel, xv + x0, yv + y0, t_aff, disco, rad_px)
-        if mv is None or mv[0] < cfg_a["altura_min_m"]:
-            return None
-    return "falta", float(xf), float(yf), hmax
+        xa, ya = _xy(r1, c1, t_aff)
+        hmax = float(chm_s[r1, c1])
+        return "chico", float(xa), float(ya), hmax
+    return "falta", float(x), float(y), hmax
 
 
 # ------------------------------------------------------------------ cuartel
@@ -245,13 +242,14 @@ def procesar_cuartel(c, poligono, sel, copa, chm_s, grilla, cfg, corr=None, ndvi
     rr, cc = np.nonzero(sel)
     xa, ya = _xy(rr, cc, t_aff)
     v = copa[rr, cc]
-    hil = detectar_hileras(xa[v], ya[v], xa, ya, cfg_h, px)
+    pk = picos(chm_s, copa & sel, int(round(cfg_a["sep_min_m"] / px)), cfg_a["altura_min_m"])
+    xp, yp = _xy(pk[:, 0], pk[:, 1], t_aff)
+    hil = hileras_por_arboles(xa[v], ya[v], xa, ya, xp, yp, cfg_h, px, int(cfg_a["orientaciones_a_probar"]),
+                              cfg_a["alineacion_tol_frac"])
     x0, y0 = hil.origen
     dist_h = hil.distancia_m
 
-    # picos y asignación a hilera
-    pk = picos(chm_s, copa & sel, int(round(cfg_a["sep_min_m"] / px)), cfg_a["altura_min_m"])
-    xp, yp = _xy(pk[:, 0], pk[:, 1], t_aff)
+    # asignación de picos a hilera
     hp = chm_s[pk[:, 0], pk[:, 1]]
     s, t = _st(xp - x0, yp - y0, hil.azimut)
     S = np.stack([_centro_hilera(hil, k, t) for k in range(len(hil.centros_s))]) if len(hil.centros_s) else None
@@ -259,36 +257,42 @@ def procesar_cuartel(c, poligono, sel, copa, chm_s, grilla, cfg, corr=None, ndvi
         return hil, [], [], [], dict(distancia_plantas_m=np.nan, picos=len(pk), n_arboles_auto=0, n_faltas_auto=0,
                                      arboles_agregados=0, arboles_quitados=0, faltas_agregadas=0,
                                      faltas_quitadas=0, correcciones_sin_efecto=0,
-                                     correcciones_ya_detectadas=0, arboles_por_marco=0, chicos_por_marco=0)
+                                     correcciones_ya_detectadas=0, arboles_por_marco=0, chicos_por_marco=0,
+                                     fuera_de_marco=0)
     ds = np.abs(S - s[None])
     kh = np.argmin(ds, axis=0)
     en_hil = ds[kh, np.arange(len(kh))] <= cfg_a["dist_max_hilera_frac"] * dist_h
     fuera = int((~en_hil).sum())
 
-    # distancia entre plantas
+    # distancia entre plantas: la del cuartel y la de cada zona (puede haber más de un marco)
     d_cfg = cfg_a.get("distancia_plantas_m", "auto")
     if d_cfg in (None, "auto"):
-        dts = []
+        pares = []
         for k in np.unique(kh[en_hil]):
-            tk = np.sort(t[en_hil & (kh == k)])
-            dts.append(np.diff(tk))
-        dist_p = distancia_plantas(np.concatenate(dts) if dts else np.array([]),
-                                   cfg_a["rango_distancia_plantas_m"])
+            i = np.flatnonzero(en_hil & (kh == k))
+            i = i[np.argsort(t[i])]
+            pares += list(zip((s[i][1:] + s[i][:-1]) / 2, (t[i][1:] + t[i][:-1]) / 2, np.diff(t[i])))
+        rango = cfg_a["rango_distancia_plantas_m"]
+        dist_p = moda_distancia(np.array([p[2] for p in pares]), rango)
+        if not np.isfinite(dist_p):
+            raise RuntimeError("No hay pares de árboles vecinos para medir la distancia entre plantas; "
+                               "fijar `arboles.distancia_plantas_m` en la config.")
+        dist_local = DistanciaLocal(pares, rango, dist_p, cfg_a["marco_ventana_m"], cfg_a["marco_min_pares"])
     else:
         dist_p = float(d_cfg)
-    sep = cfg_a["sep_min_frac"] * dist_p
 
-    # líneas de hilera recortadas al cuartel
+        def dist_local(_s, tg):
+            return np.full(len(tg), dist_p)
+
+    # posiciones del marco (hilera × distancia entre plantas) y árbol dentro de la zona de cada una
     lineas = hil.lineas_xy()
     arboles, faltas, filas_hil = [], [], []
     k2nh = {}
     n_h = 0
-    r_falta = cfg_a["falta_radio_frac"] * dist_p
-    rad_px = max(1, int(round(r_falta / px)))
-    yy, xx = np.mgrid[-rad_px:rad_px + 1, -rad_px:rad_px + 1]
-    disco = xx ** 2 + yy ** 2 <= rad_px ** 2
-    interior = poligono.buffer(-0.5)
-    n_marco = dict(arbol=0, chico=0)
+    paso = cfg_a["marco_paso_m"]
+    interior = poligono.buffer(-cfg_a["borde_m"])
+    n_marco = dict(arbol=0, chico=0, fuera=0)
+    cand_f, cadenas, distancias = [], [], []
     for k in range(len(hil.centros_s)):
         geom = LineString(lineas[k]).intersection(poligono)
         idx = np.flatnonzero(en_hil & (kh == k))
@@ -296,57 +300,120 @@ def procesar_cuartel(c, poligono, sel, copa, chm_s, grilla, cfg, corr=None, ndvi
             continue
         n_h += 1
         k2nh[k] = n_h
-        acep = idx[_fusionar(t[idx], hp[idx], sep)] if idx.size else idx
-        ta = t[acep]
+        t_h = np.arange(hil.t_rango[0], hil.t_rango[1] + 5, 5.0)
+        dp_h = dist_local(hil.centros_s[k], t_h)
+        dp_med = float(np.median(np.interp(t[idx], t_h, dp_h))) if idx.size else dist_p
+        acep = idx[_fusionar(xp[idx], yp[idx], hp[idx], cfg_a["sep_min_frac"] * np.interp(t[idx], t_h, dp_h),
+                             cfg_a["sep_valle_frac"] * dp_med,
+                             cfg_a["valle_frac"], chm_s, t_aff)] if idx.size else idx
+        distancias += list(np.interp(t[acep], t_h, dp_h))
+        usados = set()
+        propios = []
+        for parte in getattr(geom, "geoms", [geom]):
+            if parte.geom_type != "LineString" or parte.length < dist_p:
+                continue
+            xy = np.array(parte.coords)
+            tt = _st(xy[:, 0] - x0, xy[:, 1] - y0, hil.azimut)[1]
+            tg = np.arange(tt.min(), tt.max() + paso / 2, paso)
+            sg = _centro_hilera(hil, k, tg)
+            xg, yg = st_a_xy(sg, tg, hil.azimut)
+            # evidencia: cercanía a un pico de altura (centro de copa) + altura de copa en la línea
+            ev = np.zeros(len(tg))
+            dpl = np.interp(tg, t_h, dp_h)
+            for i in acep:
+                ev = np.maximum(ev, np.exp(-0.5 * ((tg - t[i]) / (cfg_a["marco_sigma_frac"] * dpl)) ** 2))
+            rg, cg = _rc(xg + x0, yg + y0, t_aff)
+            hl = chm_s[np.clip(np.round(rg).astype(int), 0, chm_s.shape[0] - 1),
+                       np.clip(np.round(cg).astype(int), 0, chm_s.shape[1] - 1)]
+            ev = 0.8 * ev + 0.2 * np.clip(hl / cfg_a["altura_min_m"], 0, 1)
+            pos = posiciones_marco(ev, paso, dpl, cfg_a["marco_tolerancia"], cfg_a["marco_rigidez"])
+            # pares (posición, pico) de menor a mayor distancia, uno a uno, dentro de la zona
+            pares = sorted((abs(tg[q] - t[i]), int(q), int(i)) for q in pos for i in acep
+                           if abs(tg[q] - t[i]) <= cfg_a["zona_radio_frac"] * dpl[q])
+            con_arbol = set()
+            for _, q, i in pares:
+                if q in con_arbol or i in usados:
+                    continue
+                con_arbol.add(q)
+                usados.add(i)
+                propios.append((float(xp[i]), float(yp[i]), int(pk[i, 0]), int(pk[i, 1]), float(hp[i]), "auto"))
+            corrida = len(cadenas)
+            cadenas.append(len(pos))
+            for o, q in enumerate(pos):
+                if int(q) not in con_arbol:
+                    cand_f.append((n_h, (corrida, o), float(dpl[q]), float(xg[q] + x0), float(yg[q] + y0)))
+        # picos claros que no caen en ninguna zona: árbol corrido del marco (se cuenta y queda señalado)
         for i in acep:
-            arboles.append(dict(cuartel=c, hilera=n_h, x=float(xp[i]), y=float(yp[i]),
-                                r=int(pk[i, 0]), c=int(pk[i, 1]), altura_pico_m=float(hp[i]), origen="auto"))
-        # posiciones candidatas a falta
-        cand = []
-        for a_, b_ in zip(ta[:-1], ta[1:]):
-            g = b_ - a_
-            if g > cfg_a["falta_umbral_frac"] * dist_p:
-                n = int(round(g / dist_p)) - 1
-                cand += [a_ + j * g / (n + 1) for j in range(1, n + 1)]
-        if cfg_a.get("faltas_en_cabeceras") and ta.size:
-            partes = getattr(geom, "geoms", [geom])
-            tt = np.concatenate([_st(np.array(p.coords)[:, 0] - x0, np.array(p.coords)[:, 1] - y0,
-                                     hil.azimut)[1] for p in partes])
-            for borde, primero, sgn in ((tt.min(), ta[0], 1), (tt.max(), ta[-1], -1)):
-                hueco = abs(primero - borde) + dist_p / 2
-                n = int(round(hueco / dist_p)) - 1
-                cand += [primero - sgn * j * dist_p for j in range(1, n + 1)]
-        conf = []
-        for tf in cand:
-            p = _clasificar_posicion(hil, k, tf, chm_s, ndvi_s, sel, t_aff, interior, disco, rad_px, cfg_a)
-            if p is None:
-                continue
-            tipo, xq, yq, hq = p
-            if tipo == "falta":
-                conf.append((xq, yq, hq))
-                continue
-            r_, c_ = (int(round(v_)) for v_ in _rc(xq, yq, t_aff))
-            arboles.append(dict(cuartel=c, hilera=n_h, x=xq, y=yq, r=r_, c=c_, altura_pico_m=hq,
-                                origen="marco" if tipo == "arbol" else "marco_chico"))
-            n_marco[tipo] += 1
-        # una "hilera" con más huecos que árboles no es una hilera plantada (camino o borde del cuartel)
-        n_arb_h = sum(1 for a in arboles if a["hilera"] == n_h)
-        if conf and len(conf) > cfg_a["max_faltas_frac_hilera"] * (len(conf) + n_arb_h):
-            conf = []
-        for xf, yf, hmax in conf:
-            faltas.append(dict(cuartel=c, hilera=n_h, x=xf, y=yf, altura_max_m=hmax, origen="auto"))
+            if i not in usados:
+                propios.append((float(xp[i]), float(yp[i]), int(pk[i, 0]), int(pk[i, 1]), float(hp[i]),
+                                "fuera_marco"))
+                n_marco["fuera"] += 1
+        # línea con muy pocos árboles claros = camino, cerco o borde, no una hilera plantada:
+        # se dejan sus árboles, pero no se suman árboles chicos ni faltas
+        n_pos = len(propios) + sum(1 for f_ in cand_f if f_[0] == n_h)
+        if len(propios) < cfg_a["hilera_arboles_min_frac"] * n_pos:
+            cand_f = [f_ for f_ in cand_f if f_[0] != n_h]
+        for x_, y_, r_, c_, h_, o_ in propios:
+            arboles.append(dict(cuartel=c, hilera=n_h, x=x_, y=y_, r=r_, c=c_, altura_pico_m=h_, origen=o_))
         filas_hil.append(dict(cuartel=c, hilera=n_h, largo_m=geom.length, geometry=geom))
+
+    # posiciones sin pico: se clasifican con altura + NDVI, lejos de los árboles ya ubicados
+    pts = [(a["x"], a["y"]) for a in arboles]
+    arbol_xy = cKDTree(pts) if pts else None
+    conf, nuevos = [], []
+    for nh, k, dpq, xq, yq in cand_f:
+        cerca = cfg_a["falta_sep_frac"] * min(dpq, dist_h)
+        if arbol_xy is not None and arbol_xy.query((xq, yq))[0] < cerca:
+            continue
+        p = _clasificar_zona(xq, yq, chm_s, ndvi_s, sel, t_aff, cfg_a["zona_radio_frac"] * dpq, cfg_a)
+        if p is None:
+            continue
+        tipo, xa_, ya_, ha_ = p
+        if tipo == "falta":
+            conf.append((nh, xa_, ya_, ha_, k))
+            continue
+        if (arbol_xy is not None and arbol_xy.query((xa_, ya_))[0] < cerca) \
+                or any(np.hypot(xa_ - xn, ya_ - yn) < cerca for xn, yn in nuevos):
+            continue    # es la copa del vecino, no otro árbol
+        nuevos.append((xa_, ya_))
+        r_, c_ = (int(round(float(v_))) for v_ in _rc(xa_, ya_, t_aff))
+        arboles.append(dict(cuartel=c, hilera=nh, x=xa_, y=ya_, r=r_, c=c_, altura_pico_m=ha_,
+                            origen="marco" if tipo == "arbol" else "marco_chico"))
+        n_marco[tipo] += 1
+    # falta = lugar plantado sin planta: tiene que haber árboles alrededor, y en su hilera a los dos lados
+    # (si no, es camino, cabecera o zona sin plantar)
+    if conf and arboles:
+        arbol_xy = cKDTree([(a["x"], a["y"]) for a in arboles])
+        vacias = {k for *_, k in conf}
+        for nh, xf, yf, hmax, (cad, o) in conf:
+            i0 = i1 = o
+            while (cad, i0 - 1) in vacias:
+                i0 -= 1
+            while (cad, i1 + 1) in vacias:
+                i1 += 1
+            if i1 - i0 + 1 > cfg_a["faltas_seguidas_max"]:
+                continue
+            if not cfg_a["faltas_en_cabeceras"] and (i0 == 0 or i1 == cadenas[cad] - 1):
+                continue
+            vec = arbol_xy.query_ball_point((xf, yf), cfg_a["falta_vecinos_radio_frac"] * dist_h)
+            if len(vec) >= cfg_a["falta_vecinos_min"] and interior.contains(Point(xf, yf)):
+                faltas.append(dict(cuartel=c, hilera=nh, x=xf, y=yf, altura_max_m=hmax, origen="auto"))
     n_a_auto, n_f_auto = len(arboles), len(faltas)
     st = aplicar_correcciones(corr, arboles, faltas, hil, k2nh, chm_s, t_aff, c, dist_p, cfg_a, log=log)
     for fh in filas_hil:
         fh["n_arboles"] = sum(1 for a in arboles if a["hilera"] == fh["hilera"])
         fh["n_faltas"] = sum(1 for f in faltas if f["hilera"] == fh["hilera"])
-    info = dict(distancia_plantas_m=dist_p, picos=int(len(pk)), picos_fuera_hilera=fuera,
+    p10, p90 = (float(v_) for v_ in np.percentile(distancias or [dist_p], [10, 90]))
+    if p90 - p10 > 0.15 * dist_p:
+        log(f"Cuartel {c}: AVISO, más de un marco: la distancia entre plantas va de {p10:.1f} a {p90:.1f} m "
+            f"según la zona. Se usa la de cada zona.")
+    info = dict(distancia_plantas_m=dist_p, distancia_plantas_p10_m=p10, distancia_plantas_p90_m=p90, picos=int(len(pk)), picos_fuera_hilera=fuera,
                 n_arboles_auto=n_a_auto, n_faltas_auto=n_f_auto,
-                arboles_por_marco=n_marco["arbol"], chicos_por_marco=n_marco["chico"], **st)
+                arboles_por_marco=n_marco["arbol"], chicos_por_marco=n_marco["chico"],
+                fuera_de_marco=n_marco["fuera"], **st)
     msg = (f"Cuartel {c}: {n_h} hileras a {dist_h:.2f} m (azimut {hil.azimut:.1f}°), "
            f"plantas a {dist_p:.2f} m, {n_a_auto} árboles (de ellos {n_marco['arbol']} por marco y "
-           f"{n_marco['chico']} chicos), {n_f_auto} faltas "
+           f"{n_marco['chico']} chicos; {n_marco['fuera']} corridos del marco), {n_f_auto} faltas "
            f"({fuera} picos fuera de hilera descartados)")
     if any(st.values()):
         msg += (f" · correcciones: +{st['arboles_agregados']}/−{st['arboles_quitados']} árboles, "

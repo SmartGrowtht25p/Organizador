@@ -72,6 +72,32 @@ def orientacion_hileras(xv, yv, bin_m: float, pasa_altos_m: float,
     return float(np.mod(finos[np.argmax(pf)], 180))
 
 
+def orientaciones_candidatas(xv, yv, xa, ya, cfg: dict, bin_m: float, n: int = 6) -> list:
+    """Azimutes (°) con el perfil perpendicular más marcado (máximos locales, de mayor a menor puntaje)."""
+    x0, y0 = float(np.mean(xa)), float(np.mean(ya))
+    xv, yv = xv - x0, yv - y0
+    m = min(cfg["max_muestras_orientacion"], xv.size)
+    i = np.random.default_rng(0).choice(xv.size, m, replace=False)
+    xv, yv = xv[i], yv[i]
+    r = np.hypot(xv, yv).max() + 1
+    nb = int(np.ceil(2 * r / bin_m))
+    ventana = max(3, int(round(cfg["pasa_altos_m"] / bin_m)))
+
+    def puntaje(az):
+        p = _perfil(_st(xv, yv, az)[0], bin_m, -r, nb)
+        return float(np.var(p - uniform_filter1d(p, ventana, mode="nearest")))
+
+    g = np.arange(0, 180, cfg["paso_angulo_grueso"])
+    pg = np.array([puntaje(a) for a in g])
+    loc = np.flatnonzero((pg >= np.roll(pg, 1)) & (pg >= np.roll(pg, -1)))
+    loc = loc[np.argsort(-pg[loc])][:n]
+    out = []
+    for a0 in g[loc]:
+        f = a0 + np.arange(-cfg["paso_angulo_grueso"], cfg["paso_angulo_grueso"] + 1e-9, cfg["paso_angulo_fino"])
+        out.append(float(np.mod(f[int(np.argmax([puntaje(a) for a in f]))], 180)))
+    return out
+
+
 # ---------------------------------------------------------- perfil fraccional
 def perfil_fraccion(s_veg, s_val, bin_m, s0, n, suavizado_m):
     """Fracción vegetada por franja de s (normaliza por la forma del cuartel)."""

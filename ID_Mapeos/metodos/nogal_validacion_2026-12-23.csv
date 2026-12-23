@@ -1,0 +1,8 @@
+vuelo,cuartel,arbol_real,arbol_metodo,arbol_acierto,arbol_cobertura_pct,arbol_precision_pct,falta_real,falta_metodo,falta_acierto,falta_cobertura_pct,falta_precision_pct
+pircas/vista_flores_nogal/2026-12-15_mavic3m,1,3579,3637,3493,97.6,96.0,425,413,312,73.4,75.5
+pircas/vista_flores_nogal/2026-12-15_mavic3m,2,474,463,461,97.3,99.6,133,119,113,85.0,95.0
+pircas/vista_flores_nogal/2026-12-15_mavic3m,3,199,199,193,97.0,97.0,41,48,32,78.0,66.7
+pircas/vista_flores_nogal/2026-12-15_mavic3m,8,225,224,220,97.8,98.2,4,6,2,50.0,33.3
+pircas/vista_flores_nogal/2026-12-15_mavic3m,10,654,647,633,96.8,97.8,71,72,61,85.9,84.7
+presidente/altamira_alta/2026-01-27_mavic3m,1,1460,1441,1426,97.7,99.0,10,8,5,50.0,62.5
+presidente/altamira_alta/2026-01-27_mavic3m,2,1724,1772,1705,98.9,96.2,39,15,14,35.9,93.3

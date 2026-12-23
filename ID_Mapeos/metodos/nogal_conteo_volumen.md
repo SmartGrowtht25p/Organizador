@@ -13,24 +13,42 @@ grilla de 20 cm en UTM 19S. Sin DSM no se separan bien árboles cuyas copas se t
    **CHM = DSM − DTM** = altura sobre el suelo. Con terreno en pendiente (Altamira Alta baja ~20 m)
    el DSM solo no sirve.
 2. **Copa** = CHM > 1 m y NDVI > 0,30 (saca postes y construcciones).
-3. **Hileras** por cuartel: mismo detector que vid (perfil perpendicular), rango 4–12 m.
-4. **Árboles**: máximos locales del CHM suavizado (> 1,5 m), asignados a la hilera más cercana
-   (los que están a más de 0,35 × la distancia entre hileras se descartan).
-   **Distancia entre plantas** = moda de la separación entre picos vecinos de la hilera.
-   Picos a menos de 0,6 × esa distancia = mismo árbol (queda el más alto).
-5. **Huecos de la hilera** (> 1,5 × distancia entre plantas) → posiciones del marco en el hueco.
-   Cada posición se clasifica combinando **marco + altura + NDVI** y nunca queda vacía:
-   - **árbol** (`origen = marco`): copa ≥ 1,5 m en un radio de 0,25 × distancia. Es un árbol cuyo
-     pico el CHM no separó del vecino (copas que se tocan). Antes quedaba sin contar.
-   - **árbol chico** (`origen = marco_chico`): en un disco de 0,7 m, altura ≥ 0,3 m y NDVI ≥ 0,2
-     → replante o árbol chico, cuenta como árbol (y sale como replante).
-   - **falta**: menos de 0,3 m en ese disco y además las condiciones de abajo.
-   Calibración (cuartel 1 de Presidente, revisado completo a mano): coincide con la revisión en el
-   81 % de los puntos corregidos/confirmados (antes 4 %). Medir con `scripts/evaluar_nogal.py`.
-   La falta se confirma si (a) no hay copa > 1,5 m en un radio de 0,25 × la distancia,
-   (b) las **dos** hileras vecinas tienen árbol a esa altura, y (c) la hilera no tiene más huecos que
-   árboles. Así no se marcan faltas sobre caminos ni bordes. Consecuencias: en la primera y la última
-   hilera de cada cuartel **no se marcan faltas**, y un replante de menos de 1,5 m cuenta como falta.
+3. **Hileras** por cuartel (rango 4–12 m). En un marco casi cuadrado hay varias direcciones que parecen
+   hilera (también las diagonales): se prueban las 6 más marcadas y queda la que alinea más árboles.
+4. **Marco de plantación = hilera × distancia entre plantas.** La distancia es la separación más repetida
+   entre árboles vecinos y se mide **por zona** (ventanas de 50 m): un cuartel puede tener dos marcos
+   (avisa en el log). Las posiciones no son una regla rígida: es la cadena de puntos que mejor coincide
+   con las copas, con ±25 % de tolerancia en cada separación (`segmentacion/marco.py`). Donde no hay copas,
+   sigue sola a la distancia medida.
+5. **Zona de búsqueda** alrededor de cada cruce (radio 0,4 × distancia), y dentro de ella se ubica el centro:
+   - `auto`: hay un pico de altura ≥ 1,5 m con NDVI de copa → ese es el centro del árbol.
+   - `marco`: sin pico propio, pero con copa ≥ 1,5 m centrada en la zona (copas que se tocan).
+   - `marco_chico`: sobresale ≥ 0,3 m de lo que lo rodea, NDVI ≥ 0,2 y tiene pico propio (se sube por la copa
+     hasta su punto más alto: si termina en el árbol vecino, no es otro árbol) → replante o árbol chico.
+   - **falta**: nada de eso. Además tiene que haber al menos 4 árboles alrededor y árboles a los dos lados en
+     su hilera; más de 6 posiciones vacías seguidas = zona sin plantar. En cabeceras no se marcan
+     (`faltas_en_cabeceras: true` para contarlas).
+   - `fuera_marco`: árbol claro que no cae en ninguna zona. Se cuenta igual y queda señalado para mirar.
+   Dos picos cercanos son el mismo árbol, salvo que la copa baje claramente entre los dos.
+   Una línea con menos del 25 % de árboles claros es camino o borde: no suma chicos ni faltas.
+
+   **Validación (23/12/2026)** contra la revisión manual de Charly, 7 cuarteles, 8.315 árboles y 723 faltas
+   (`nogal_validacion_2026-12-23.csv`, hecho con `scripts/evaluar_nogal.py --csv`):
+
+   | | Método anterior | Marco + zona |
+   |---|---|---|
+   | Árboles encontrados | 96,0 % | **97,8 %** |
+   | Árboles marcados que son reales | 97,8 % | 97,0 % |
+   | Faltas encontradas | 33,7 % | **74,6 %** |
+   | Faltas marcadas que son reales | 93,8 % | 79,1 % |
+
+   Los parámetros se ajustaron con estos mismos cuarteles: en una finca nueva puede dar algo peor.
+   La revisión de Presidente 2 no estaba terminada: parte de lo que figura "de más" ahí puede ser real.
+   Quedaron afuera Pircas 5 (la revisión no estaba completa y la hilera salía en diagonal) y Pircas 6 (casi sin revisar).
+   En copas cerradas (Presidente 4: 2.232 → 2.451 árboles) el conteo depende de la distancia entre plantas:
+   confirmar el marco real con el cliente y, si hace falta, fijarlo.
+   Lo que más se confunde: maleza alta sobre la hilera contada como árbol chico (`origen = marco_chico`).
+
 6. **Copa de cada árbol**: watershed del CHM con una semilla por árbol →
    área, diámetro equivalente, altura (máximo), **volumen aparente** (Σ CHM × área de píxel), NDVI medio.
 7. **Clases**:
