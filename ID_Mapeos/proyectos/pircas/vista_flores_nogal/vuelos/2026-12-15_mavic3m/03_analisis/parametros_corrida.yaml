@@ -1,6 +1,6 @@
-ndvi: D:/Mapas/2. Pircas/corregido_rtk/mosaico_nogal_ndvi.vrt
-rgb: D:/Mapas/2. Pircas/corregido_rtk/mosaico_nogal_rgb.vrt
-dsm: D:/Mapas/2. Pircas/corregido_rtk/mosaico_nogal_dsm.vrt
+ndvi: D:\Mapas\2. Pircas\corregido_rtk\mosaico_nogal_ndvi.vrt
+rgb: D:\Mapas\2. Pircas\corregido_rtk\mosaico_nogal_rgb.vrt
+dsm: D:\Mapas\2. Pircas\corregido_rtk\mosaico_nogal_dsm.vrt
 resolucion_m: 0.2
 cuarteles: cuarteles.gpkg
 cuarteles_omitidos: []
@@ -10,11 +10,11 @@ avisos_cuarteles:
 - 'Cuartel 9: poca vegetación (20 % vs 40 % típico): ¿incluye callejón, camino o zona
   sin plantar?'
 cortes_tamano:
-- 4.44
-- 9.620000000000001
+- 4.344
+- 9.412000000000003
 cortes_vigor:
-- 0.7149247250597093
-- 0.7580687240576068
+- 0.7147373026517455
+- 0.7580111918831477
 por_cuartel:
   1:
     distancia_plantas_m: 4.950000000000002
@@ -24,12 +24,12 @@ por_cuartel:
     n_faltas_auto: 135.0
     arboles_por_marco: 60.0
     chicos_por_marco: 204.0
-    arboles_agregados: 0.0
-    arboles_quitados: 0.0
-    faltas_agregadas: 0.0
-    faltas_quitadas: 0.0
-    correcciones_sin_efecto: 0.0
-    correcciones_ya_detectadas: 0.0
+    arboles_agregados: 268.0
+    arboles_quitados: 70.0
+    faltas_agregadas: 302.0
+    faltas_quitadas: 15.0
+    correcciones_sin_efecto: 1.0
+    correcciones_ya_detectadas: 7.0
     distancia_hileras_m: 6.966607027194794
     azimut: 3.5999999999999996
   2:
@@ -40,11 +40,11 @@ por_cuartel:
     n_faltas_auto: 64.0
     arboles_por_marco: 19.0
     chicos_por_marco: 5.0
-    arboles_agregados: 0.0
-    arboles_quitados: 0.0
-    faltas_agregadas: 0.0
+    arboles_agregados: 1.0
+    arboles_quitados: 3.0
+    faltas_agregadas: 69.0
     faltas_quitadas: 0.0
-    correcciones_sin_efecto: 0.0
+    correcciones_sin_efecto: 1.0
     correcciones_ya_detectadas: 0.0
     distancia_hileras_m: 6.98808715507315
     azimut: 3.9
@@ -56,9 +56,9 @@ por_cuartel:
     n_faltas_auto: 8.0
     arboles_por_marco: 2.0
     chicos_por_marco: 42.0
-    arboles_agregados: 0.0
-    arboles_quitados: 0.0
-    faltas_agregadas: 0.0
+    arboles_agregados: 13.0
+    arboles_quitados: 4.0
+    faltas_agregadas: 33.0
     faltas_quitadas: 0.0
     correcciones_sin_efecto: 0.0
     correcciones_ya_detectadas: 0.0
@@ -73,8 +73,8 @@ por_cuartel:
     arboles_por_marco: 16.0
     chicos_por_marco: 147.0
     arboles_agregados: 0.0
-    arboles_quitados: 0.0
-    faltas_agregadas: 0.0
+    arboles_quitados: 2.0
+    faltas_agregadas: 5.0
     faltas_quitadas: 0.0
     correcciones_sin_efecto: 0.0
     correcciones_ya_detectadas: 0.0
@@ -88,10 +88,10 @@ por_cuartel:
     n_faltas_auto: 37.0
     arboles_por_marco: 26.0
     chicos_por_marco: 24.0
-    arboles_agregados: 0.0
-    arboles_quitados: 0.0
+    arboles_agregados: 48.0
+    arboles_quitados: 6.0
     faltas_agregadas: 0.0
-    faltas_quitadas: 0.0
+    faltas_quitadas: 4.0
     correcciones_sin_efecto: 0.0
     correcciones_ya_detectadas: 0.0
     distancia_hileras_m: 6.7931826834601114
@@ -104,9 +104,9 @@ por_cuartel:
     n_faltas_auto: 70.0
     arboles_por_marco: 95.0
     chicos_por_marco: 237.0
-    arboles_agregados: 0.0
+    arboles_agregados: 8.0
     arboles_quitados: 0.0
-    faltas_agregadas: 0.0
+    faltas_agregadas: 1.0
     faltas_quitadas: 0.0
     correcciones_sin_efecto: 0.0
     correcciones_ya_detectadas: 0.0
@@ -122,7 +122,7 @@ por_cuartel:
     chicos_por_marco: 22.0
     arboles_agregados: 0.0
     arboles_quitados: 0.0
-    faltas_agregadas: 0.0
+    faltas_agregadas: 2.0
     faltas_quitadas: 0.0
     correcciones_sin_efecto: 0.0
     correcciones_ya_detectadas: 0.0
@@ -136,9 +136,9 @@ por_cuartel:
     n_faltas_auto: 1.0
     arboles_por_marco: 0.0
     chicos_por_marco: 52.0
-    arboles_agregados: 0.0
-    arboles_quitados: 0.0
-    faltas_agregadas: 0.0
+    arboles_agregados: 6.0
+    arboles_quitados: 2.0
+    faltas_agregadas: 3.0
     faltas_quitadas: 0.0
     correcciones_sin_efecto: 0.0
     correcciones_ya_detectadas: 0.0
@@ -168,11 +168,11 @@ por_cuartel:
     n_faltas_auto: 37.0
     arboles_por_marco: 5.0
     chicos_por_marco: 38.0
-    arboles_agregados: 0.0
-    arboles_quitados: 0.0
-    faltas_agregadas: 0.0
+    arboles_agregados: 17.0
+    arboles_quitados: 3.0
+    faltas_agregadas: 34.0
     faltas_quitadas: 0.0
-    correcciones_sin_efecto: 0.0
+    correcciones_sin_efecto: 1.0
     correcciones_ya_detectadas: 0.0
     distancia_hileras_m: 6.99995494215662
     azimut: 4.1

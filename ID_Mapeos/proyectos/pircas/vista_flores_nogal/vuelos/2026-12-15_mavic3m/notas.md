@@ -180,6 +180,38 @@ Proyecto `revision_qgis.qgz` (en la carpeta del vuelo), armado con:
   (= `limites/cuarteles.gpkg`). `arboles.gpkg` / `faltas.gpkg` se regeneran en cada corrida: no se editan.
 - Después: cerrar QGIS, volver a correr `procesar_nogal.py` (comando arriba) y el visor, y republicar el artifact (mismo link).
 
+## Ronda 1 de correcciones de Charly (23/12)
+- `correcciones.gpkg`: 925 puntos (366 agregar árbol, 91 quitar árbol, 452 agregar falta, 16 quitar falta). Revisión parcial:
+  sobre todo cuartel 1; nada en el 9 y casi nada en 4, 6 y 7.
+- Reprocesado con el mismo comando de arriba (en consola de Windows hace falta `PYTHONIOENCODING=utf-8`, si no se cae al
+  imprimir "−"). Se cayó al armar los mapas por un error del script general (árboles manuales sin copa): arreglado en
+  `scripts/procesar_nogal.py` y `scripts/exportar_visor_nogal.py` (ver TRASPASO).
+- 4 correcciones no aplicaron: 1 fuera de los cuarteles, 3 "quitar" sin nada a menos de 2 m (C1 E 481313.7 N 6277226.4,
+  C2 E 481875.3 N 6277566.1, C10 E 481880.9 N 6277884.9).
+- **Total: 10.341 árboles (antes 10.070), 865 faltas (antes 435) = 7,7 %.**
+
+| Cuartel | Árboles (antes) | Faltas (antes) | % faltas | Árb. +/− | Faltas +/− | Error medido del conteo |
+|---|---|---|---|---|---|---|
+| 1 | 3.575 (3.377) | 422 (135) | 10,6 | +268/−70 | +302/−15 | 9,5 % |
+| 2 | 474 (476) | 133 (64) | 21,9 | +1/−3 | +69/−0 | 0,8 % |
+| 3 | 199 (190) | 41 (8) | 17,1 | +13/−4 | +33/−0 | 8,5 % |
+| 4 | 2.101 (2.103) | 76 (71) | 3,5 | +0/−2 | +5/−0 | 0,1 % |
+| 5 | 416 (374) | 33 (37) | 7,3 | +48/−6 | +0/−4 | 13,0 % |
+| 6 | 1.418 (1.410) | 71 (70) | 4,8 | +8/−0 | +1/−0 | 0,6 % |
+| 7 | 370 (370) | 2 (0) | 0,5 | 0 | +2 | 0 % |
+| 8 | 225 (221) | 4 (1) | 1,7 | +6/−2 | +3/−0 | 3,6 % |
+| 9 | 909 (909) | 12 (12) | 1,3 | sin revisar | sin revisar | — |
+| 10 | 654 (640) | 71 (37) | 9,8 | +17/−3 | +34/−0 | 3,1 % |
+
+- Lo que más corrigió Charly son **faltas que el proceso no marca** (449 agregadas contra 19 quitadas): el método solo marca
+  falta si las dos hileras vecinas tienen árbol a esa altura y descarta hileras con muchos huecos, así que en zonas ralas
+  o con manchones sin plantas no marca nada.
+- Chequeo automático (`notebooks/chequeo_conteo_nogal.py`) → `03_analisis/a_revisar.gpkg` / `.csv`, cargado en el QGIS como
+  "A revisar (puntos sospechosos)": 615 puntos (huecos en hilera sin árbol ni falta: C1 36, C2 1, C3 125, C4 81, C5 202, C6 156,
+  C9 5, C10 5; 3 faltas a mano en C1 con un árbol contado al lado; 1 par de árboles muy juntos en C6). C3: franja del medio sin
+  plantas. C5: hileras en diagonal, probablemente árboles chicos que no detecta.
+- Proyecto QGIS: se le agregó la capa al proyecto existente (backup previo en el scratchpad); no se rearmó.
+
 ## Memoria
 Vid procesa a 5 cm: un bloque grande (norte o centro) ≈ 32.000 × 15.000 px, como Pagliara (anduvo). Toda la finca
 junta a 5 cm no entra en memoria (PC de 32 GB); nogal procesa a 20 cm y sí entra.

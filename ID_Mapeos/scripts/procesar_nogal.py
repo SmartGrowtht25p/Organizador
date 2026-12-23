@@ -228,7 +228,7 @@ def main(argv=None):
     mapas.mapa_arboles(rgb, gv, cu_vuelo, res.arboles, res.faltas, nombre("faltas"), titulo,
                        f"Faltas: posiciones del marco de plantación sin árbol de más de "
                        f"{cfg['arboles']['altura_min_m']:g} m ({tot_f:,})".replace(",", "."), estilo, ver_arboles=False)
-    lut = np.full(res.copas.max() + 1, np.nan, "float32")
+    lut = np.full(max(int(res.copas.max()), int(res.arboles["id"].max())) + 1, np.nan, "float32")
     lut[res.arboles["id"].to_numpy()] = res.arboles["ndvi_medio"].to_numpy()
     cop_v = mapas.reducir(res.copas, fv, modo="primero")
     vmin, vmax = estilo["ndvi"]["rango"]
@@ -236,7 +236,7 @@ def main(argv=None):
                      "NDVI medio de cada copa (sin suelo ni interfilar)", estilo, fondo_rgb=rgb,
                      cmap=estilo["ndvi"]["paleta"], vmin=vmin, vmax=vmax,
                      etiqueta=f"NDVI medio de la copa (escala fija {vmin:g}–{vmax:g})")
-    lut_cl = np.zeros(res.copas.max() + 1, "uint8")
+    lut_cl = np.zeros(max(int(res.copas.max()), int(res.arboles["id"].max())) + 1, "uint8")
     lut_cl[res.arboles["id"].to_numpy()] = res.arboles["clase_vigor"].to_numpy()
     metodo = cfg["clases_vigor"]["metodo"]
     mapas.mapa_vigor(lut_cl[cop_v], gv, cu_vuelo, nombre("vigor_por_arbol"), titulo,

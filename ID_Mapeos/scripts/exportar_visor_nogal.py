@@ -117,7 +117,7 @@ def main(argv=None):
     alt = colorear(np.where(ch_v > 0.3, ch_v, np.nan), 0, hmax, "viridis")
     guardar_img(alt, dv / "altura.webp", quality=88)
     cop_v = reducir(copas, fv, modo="primero")
-    n = int(copas.max()) + 1
+    n = max(int(copas.max()), int(arb["id"].max())) + 1   # árboles manuales pueden no tener copa
     lut_t = np.zeros((n, 4), "uint8")
     lut_v = np.zeros((n, 4), "uint8")
     ids = arb["id"].to_numpy()

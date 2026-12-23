@@ -64,6 +64,16 @@ Cada cliente tiene su `proyectos/<cliente>/ESTADO.md`: `presidente` (nogal), `si
 9. **Pedido del chat de Pircas (22/12):** vid camino largo — metros lineales, fallas y % de ocupación por cuartel (se vendió) — y que
    `procesar_vid.py` aguante cuarteles en varios bloques (como nogal: omitir los que caen fuera del vuelo). Pircas tiene la vid en 2 bloques
    a 1 km (suroeste y centro). Afecta a todos los clientes de vid.
+10. **Chat de Pircas (23/12), ya hecho en código general:** `procesar_nogal.py` (mapas de NDVI/vigor por árbol) y
+   `exportar_visor_nogal.py` se caían con `IndexError` cuando el último árbol agregado a mano no tiene copa en el ráster; ahora la
+   tabla se dimensiona con el id más alto. Afecta a todos los clientes de nogal (solo arregla, no cambia números).
+   En Windows, correr con `PYTHONIOENCODING=utf-8` (si no, se cae al imprimir "−" en el log de correcciones).
+11. **Propuesta de Charly para el chat general (23/12):** conteo de nogal por **grilla del marco**: cruzar hileras × distancia entre
+   plantas, armar alrededor de cada cruce el área que ocuparía el árbol y decidir árbol / chico / falta con altura + NDVI. Hoy el
+   método ya combina marco + altura + NDVI, pero solo en los huecos entre árboles detectados de una misma hilera, exige árbol en las
+   dos hileras vecinas para marcar falta y descarta hileras con muchos huecos: por eso en Pircas faltaron ~450 faltas en zonas ralas.
+   Con la grilla completa se cubrirían cabeceras, manchones vacíos y cuarteles ralos. Ojo con cuarteles de hileras curvas o en
+   diagonal (Pircas C5). Además: pasar `notebooks/chequeo_conteo_nogal.py` (puntos "a revisar") a `src/` y sumarlo al proyecto QGIS.
 
 ## Visores publicados (privados de la cuenta anterior)
 
